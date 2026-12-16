@@ -1,8 +1,9 @@
 "use client";
+import { FavoriteButton } from "@/components/ui/Actions";
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowRight, MapPin, Star, Heart, Eye, Thermometer, Camera, Compass, Grid3X3, LayoutList } from "lucide-react";
-import { destinations } from "@/lib/data";
+import { ArrowRight, MapPin, Star, Eye, Thermometer, Camera, Compass, Grid3X3, LayoutList } from "lucide-react";
+import type { Destination } from "@/lib/types";
 import { FilterButton, SortButton, ViewButton } from "@/components/ui/buttons";
 import { useSlotCoordinator, slotStyle } from "@/lib/useRotatingSlot";
 
@@ -20,11 +21,9 @@ const CATS = [
 
 const SORTS = ["Populaires", "Mieux notés", "Incontournables"];
 
-const likedSet = new Set<string>();
 
 // ── Grande carte featured (slot 0) ────────────────────────────────
-function FeaturedCard({ dest }: { dest: (typeof destinations)[0] }) {
-  const [liked, setLiked] = useState(likedSet.has(dest.id));
+function FeaturedCard({ dest }: { dest: Destination }) {
 
   return (
     <Link href={`/explorer/destinations/${dest.slug}`} className="block group h-full">
@@ -49,11 +48,7 @@ function FeaturedCard({ dest }: { dest: (typeof destinations)[0] }) {
         </div>
 
         {/* Heart */}
-        <button onClick={(e) => { e.preventDefault(); const n = !liked; setLiked(n); if (n) likedSet.add(dest.id); else likedSet.delete(dest.id); }}
-          className="absolute top-4 right-4 w-9 h-9 rounded-full flex items-center justify-center transition-all"
-          style={liked ? { background: GOLD, color: WINE } : { background: "rgba(28,5,5,.5)", color: "rgba(245,230,200,.8)", border: "1px solid rgba(201,162,39,.3)", backdropFilter: "blur(8px)" }}>
-          <Heart size={14} className={liked ? "fill-current" : ""} />
-        </button>
+        <FavoriteButton targetType="destination" targetId={dest.id} className="absolute top-4 right-4 w-9 h-9 rounded-full flex items-center justify-center transition-all bg-[rgba(28,5,5,.5)] text-[#F5E6C8] border border-[rgba(201,162,39,.3)] backdrop-blur" />
 
         {/* Info */}
         <div className="absolute bottom-0 left-0 right-0 p-6">
@@ -114,8 +109,7 @@ function FeaturedCard({ dest }: { dest: (typeof destinations)[0] }) {
 }
 
 // ── Petite carte (slots 1-4) ───────────────────────────────────────
-function SmallCard({ dest }: { dest: (typeof destinations)[0] }) {
-  const [liked, setLiked] = useState(likedSet.has(dest.id));
+function SmallCard({ dest }: { dest: Destination }) {
 
   return (
     <Link href={`/explorer/destinations/${dest.slug}`} className="block group h-full">
@@ -132,11 +126,7 @@ function SmallCard({ dest }: { dest: (typeof destinations)[0] }) {
           </span>
         )}
 
-        <button onClick={(e) => { e.preventDefault(); const n = !liked; setLiked(n); if (n) likedSet.add(dest.id); else likedSet.delete(dest.id); }}
-          className="absolute top-3 right-3 w-8 h-8 rounded-full flex items-center justify-center transition-all"
-          style={liked ? { background: GOLD, color: WINE } : { background: "rgba(28,5,5,.45)", color: "rgba(245,230,200,.8)", border: "1px solid rgba(201,162,39,.3)", backdropFilter: "blur(6px)" }}>
-          <Heart size={12} className={liked ? "fill-current" : ""} />
-        </button>
+        <FavoriteButton targetType="destination" targetId={dest.id} className="absolute top-3 right-3 w-8 h-8 rounded-full flex items-center justify-center transition-all bg-[rgba(28,5,5,.5)] text-[#F5E6C8] border border-[rgba(201,162,39,.3)] backdrop-blur" />
 
         {/* Hover quick actions */}
         <div className="absolute inset-0 flex items-center justify-center gap-2 opacity-0 group-hover:opacity-100 transition-all duration-300">
@@ -188,13 +178,12 @@ function SmallCard({ dest }: { dest: (typeof destinations)[0] }) {
 }
 
 // ── Carte liste compacte ───────────────────────────────────────────
-function ListCard({ dest }: { dest: (typeof destinations)[0] }) {
-  const [liked, setLiked] = useState(likedSet.has(dest.id));
+function ListCard({ dest }: { dest: Destination }) {
 
   return (
     <Link href={`/explorer/destinations/${dest.slug}`} className="block group">
       <article className="flex gap-4 p-3 rounded-2xl transition-all"
-        style={{ background: "white", border: "1px solid #E2D4C4", boxShadow: "0 2px 12px rgba(25,18,8,.06)" }}>
+        style={{ background: "#FAF0DC", border: "1px solid rgba(201,162,39,.22)", boxShadow: "0 4px 16px rgba(28,5,5,.09)" }}>
         <div className="relative w-24 h-20 rounded-xl overflow-hidden flex-shrink-0">
           <img src={dest.image} alt={dest.name} className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110" loading="lazy" />
           {dest.unesco && (
@@ -207,11 +196,7 @@ function ListCard({ dest }: { dest: (typeof destinations)[0] }) {
               <p className="text-[10px] font-bold uppercase tracking-widest mb-0.5" style={{ color: GOLD }}>{dest.region}</p>
               <h3 className="font-bold text-sm leading-tight truncate" style={{ color: WINE, fontFamily: "var(--font-display)" }}>{dest.name}</h3>
             </div>
-            <button onClick={(e) => { e.preventDefault(); const n = !liked; setLiked(n); if (n) likedSet.add(dest.id); else likedSet.delete(dest.id); }}
-              className="flex-shrink-0 w-7 h-7 rounded-full flex items-center justify-center transition-all"
-              style={liked ? { background: GOLD, color: WINE } : { background: "#F5EDE0", color: "#8B7355", border: "1px solid #E2D4C4" }}>
-              <Heart size={11} className={liked ? "fill-current" : ""} />
-            </button>
+            <FavoriteButton targetType="destination" targetId={dest.id} className="flex-shrink-0 w-7 h-7 rounded-full flex items-center justify-center transition-all bg-[#F5EDE0] text-[#8B7355] border border-[#E2D4C4]" />
           </div>
           <p className="text-[11px] mt-1 leading-snug line-clamp-2" style={{ color: "#6B5A45" }}>{dest.tagline}</p>
           <div className="flex items-center gap-3 mt-2">
@@ -237,7 +222,7 @@ function ListCard({ dest }: { dest: (typeof destinations)[0] }) {
 const GRID_SLOTS = 5;
 const LIST_SLOTS = 6;
 
-export default function DestinationsSection() {
+export default function DestinationsSection({ destinations }: { destinations: Destination[] }) {
   const [active, setActive]     = useState("Tout");
   const [sort, setSort]         = useState("Populaires");
   const [listView, setListView] = useState(false);
@@ -256,8 +241,12 @@ export default function DestinationsSection() {
   const listCoord = useSlotCoordinator(sorted, LIST_SLOTS);
 
   return (
-    <section className="py-20" style={{ background: "#FDFAF4" }}>
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <section className="py-20 relative" style={{ background: "linear-gradient(180deg, #E8D9B2 0%, #F2E6CC 45%, #EDE0C4 100%)" }}>
+      {/* Subtle gold shimmer top border */}
+      <div className="absolute top-0 inset-x-0 h-[2px]" style={{ background: `linear-gradient(90deg, transparent, ${GOLD}80, ${GOLD}, ${GOLD}80, transparent)` }} />
+      {/* Warm texture overlay */}
+      <div className="absolute inset-0 opacity-[0.03] pointer-events-none" style={{ background: `radial-gradient(ellipse 70% 50% at 30% 60%, ${GOLD}, transparent)` }} />
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
 
         {/* ── Header ── */}
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-5 mb-8">
@@ -276,7 +265,7 @@ export default function DestinationsSection() {
           </div>
 
           <div className="flex items-center gap-3 flex-wrap">
-            <div className="flex rounded-xl overflow-hidden p-0.5" style={{ background: "white", border: "1px solid #E2D4C4" }}>
+            <div className="flex rounded-xl overflow-hidden p-0.5" style={{ background: "rgba(201,162,39,.1)", border: "1px solid rgba(201,162,39,.3)" }}>
               <ViewButton active={!listView} icon={<Grid3X3 size={13} />} label="Grille" onClick={() => setListView(false)} />
               <ViewButton active={listView}  icon={<LayoutList size={13} />} label="Liste"  onClick={() => setListView(true)} />
             </div>
@@ -358,7 +347,7 @@ export default function DestinationsSection() {
             { v: "50k+",                     l: "Voyageurs satisfaits",    icon: "🤝" },
           ].map(({ v, l, icon }) => (
             <div key={l} className="flex items-center gap-3 px-4 py-3.5 rounded-xl"
-              style={{ background: "white", border: "1px solid #E2D4C4", boxShadow: "0 1px 6px rgba(25,18,8,.05)" }}>
+              style={{ background: "rgba(201,162,39,.12)", border: "1px solid rgba(201,162,39,.28)", boxShadow: "0 2px 10px rgba(28,5,5,.08)" }}>
               <span className="text-xl">{icon}</span>
               <div>
                 <div className="font-bold text-base leading-none" style={{ color: WINE }}>{v}</div>

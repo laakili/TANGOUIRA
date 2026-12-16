@@ -1,5 +1,9 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { api, toast, fmtMAD } from "@/lib/client/api";
+import { useSession, requestLogin } from "@/lib/client/session";
 import { Sparkles, Clock, DollarSign, Users, MapPin, Calendar, Loader2, CheckCircle2 } from "lucide-react";
 
 const steps = ["Durée & Budget", "Intérêts", "Groupe & Départ", "Générer"];
@@ -33,33 +37,14 @@ const groups = [
 ];
 const cities = ["Casablanca", "Marrakech", "Fès", "Rabat", "Agadir", "Tanger", "Ouarzazate"];
 
-const sampleItinerary = {
-  title: "5 Jours au Maroc Imperial — Culture & Gastronomie",
-  days: [
-    {
-      day: 1,
-      city: "Fès",
-      activities: [
-        { time: "9h00", label: "Arrivée à Fès, installation au Riad Al Bartal", type: "hotel" },
-        { time: "11h00", label: "Visite de la Médina de Fès el-Bali (UNESCO)", type: "culture" },
-        { time: "13h00", label: "Déjeuner chez Café Clock — Pastilla au pigeon", type: "food" },
-        { time: "15h00", label: "Tanneries Chouara — Vue panoramique", type: "culture" },
-        { time: "17h00", label: "Visite virtuelle 360° disponible sur TANGOUIRA", type: "360" },
-        { time: "20h00", label: "Dîner gastronomique en riad", type: "food" },
-      ],
-    },
-    {
-      day: 2,
-      city: "Fès → Meknès → Volubilis",
-      activities: [
-        { time: "8h00", label: "Médersa Bou Inania — Bijou architectural", type: "culture" },
-        { time: "11h00", label: "Route vers Meknès (1h) — Bab Mansour", type: "transport" },
-        { time: "14h00", label: "Ruines romaines de Volubilis (UNESCO)", type: "culture" },
-        { time: "18h00", label: "Retour à Fès", type: "transport" },
-        { time: "20h00", label: "Soirée au souk nocturne Bou Jeloud", type: "culture" },
-      ],
-    },
-  ],
+const DAYS: Record<string, number> = { "1 jour": 1, "2-3 jours": 3, "4-7 jours": 6, "8-14 jours": 10, "2+ semaines": 14 };
+
+type PlanItem = { time: string; label: string; type: string; href?: string; price?: number };
+type Plan = {
+  title: string; description: string; days: number; budget: string; interests: string[]; destinations: string[];
+  highlights: string[]; image: string; engine: "tangouira" | "claude"; generatedInMs: number;
+  program: { day: number; city: string; title: string; items: PlanItem[]; stay?: { id: string; name: string; price: number } }[];
+  estimate: { perPerson: number; total: number; travelers: number; breakdown: Record<string, number> };
 };
 
 export default function CreerItinerairePage() {
@@ -70,7 +55,21 @@ export default function CreerItinerairePage() {
   const [group, setGroup] = useState("couple");
   const [departCity, setDepartCity] = useState("Marrakech");
   const [loading, setLoading] = useState(false);
-  const [generated, setGenerated] = useState(false);
+  const [plan, setPlan] = useState<Plan | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [travelers, setTravelers] = useState(2);
+  // Étapes choisies depuis la page Destinations (?destinations=Fès|Meknès)
+  const [fixedStops, setFixedStops] = useState<string[]>([]);
+  useEffect(() => {
+    const raw = new URLSearchParams(window.location.search).get("destinations");
+    if (!raw) return;
+    const stops = raw.split("|").map((x) => x.trim()).filter(Boolean).slice(0, 6);
+    setFixedStops(stops);
+    setDuration(stops.length <= 1 ? "2-3 jours" : stops.length <= 3 ? "4-7 jours" : "8-14 jours");
+  }, []);
+  const generated = plan !== null;
+  const { user } = useSession();
+  const router = useRouter();
 
   function toggleInterest(v: string) {
     setSelectedInterests((prev) =>
@@ -78,12 +77,30 @@ export default function CreerItinerairePage() {
     );
   }
 
-  function handleGenerate() {
+  async function handleGenerate() {
     setLoading(true);
-    setTimeout(() => {
+    try {
+      const p = await api<Plan>("/api/itineraries/generate", {
+        body: { days: DAYS[duration] ?? 6, budget, interests: selectedInterests, group, startCity: departCity, travelers, destinations: fixedStops.length ? fixedStops : undefined },
+      });
+      setPlan(p);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
       setLoading(false);
-      setGenerated(true);
-    }, 2500);
+    }
+  }
+
+  async function handleSave() {
+    if (!plan) return;
+    if (!user) { requestLogin("login"); toast.info("Connectez-vous pour sauvegarder votre itinéraire"); return; }
+    setSaving(true);
+    try {
+      const saved = await api<{ id: string }>("/api/itineraries", { body: plan });
+      toast.success("Itinéraire sauvegardé dans votre profil (+20 points)");
+      router.push(`/itineraires/${saved.id}`);
+    } catch (e) { toast.error((e as Error).message); } finally { setSaving(false); }
   }
 
   return (
@@ -96,7 +113,7 @@ export default function CreerItinerairePage() {
         <div className="max-w-4xl mx-auto px-4 text-center">
           <div className="flex items-center justify-center gap-2 mb-3">
             <Sparkles size={18} className="text-ochre" />
-            <span className="text-ochre text-sm font-semibold uppercase tracking-widest">Propulsé par Claude AI</span>
+            <span className="text-ochre text-sm font-semibold uppercase tracking-widest">Planification intelligente</span>
           </div>
           <h1
             className="text-4xl lg:text-5xl font-black text-white mb-3"
@@ -111,6 +128,18 @@ export default function CreerItinerairePage() {
       </div>
 
       <div className="max-w-4xl mx-auto px-4 sm:px-6 py-10">
+        {fixedStops.length > 0 && !generated && (
+          <div className="mb-8 rounded-2xl p-4 flex flex-wrap items-center gap-2" style={{ background: "#FDF8EE", border: "1px solid #EBD9AE" }}>
+            <span className="text-sm font-semibold text-moroccan-800 mr-1">Étapes choisies :</span>
+            {fixedStops.map((s) => (
+              <span key={s} className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-white text-sm text-moroccan-800 border border-moroccan-200">
+                {s}
+                <button type="button" onClick={() => setFixedStops((f) => f.filter((x) => x !== s))} aria-label={`Retirer ${s}`} className="text-moroccan-400 hover:text-primary">×</button>
+              </span>
+            ))}
+            <span className="text-xs text-moroccan-600 w-full mt-1">Le planificateur organisera le voyage autour de ces destinations, dans l&apos;ordre le plus logique.</span>
+          </div>
+        )}
         {!generated ? (
           <>
             {/* Progress steps */}
@@ -229,7 +258,7 @@ export default function CreerItinerairePage() {
                       {groups.map((g) => (
                         <button
                           key={g.value}
-                          onClick={() => setGroup(g.value)}
+                          onClick={() => { setGroup(g.value); setTravelers(g.value === "solo" ? 1 : g.value === "couple" ? 2 : 4); }}
                           className={`flex items-center gap-2 px-4 py-2.5 rounded-xl border-2 transition-all ${
                             group === g.value ? "border-primary bg-primary/5 text-primary" : "border-moroccan-200 text-moroccan-600 hover:border-primary/30"
                           }`}
@@ -261,15 +290,16 @@ export default function CreerItinerairePage() {
                     </div>
                   </div>
 
-                  {/* Optional dates */}
                   <div className="mt-6">
                     <label className="font-semibold text-moroccan-800 text-sm mb-3 block">
                       <Calendar size={14} className="inline mr-1 text-primary" />
-                      Dates (optionnel)
+                      Nombre de voyageurs
                     </label>
-                    <div className="flex gap-3">
-                      <input type="date" className="flex-1 px-4 py-2.5 rounded-xl border border-moroccan-200 text-sm text-moroccan-800 outline-none focus:border-primary bg-white" />
-                      <input type="date" className="flex-1 px-4 py-2.5 rounded-xl border border-moroccan-200 text-sm text-moroccan-800 outline-none focus:border-primary bg-white" />
+                    <div className="flex items-center gap-3">
+                      <button type="button" onClick={() => setTravelers((t) => Math.max(1, t - 1))} className="w-10 h-10 rounded-xl border border-moroccan-200 text-lg">−</button>
+                      <span className="w-10 text-center font-bold text-moroccan-800">{travelers}</span>
+                      <button type="button" onClick={() => setTravelers((t) => Math.min(12, t + 1))} className="w-10 h-10 rounded-xl border border-moroccan-200 text-lg">+</button>
+                      <span className="text-xs text-moroccan-600">Utilisé pour estimer le budget total</span>
                     </div>
                   </div>
                 </div>
@@ -285,7 +315,7 @@ export default function CreerItinerairePage() {
                     {[
                       { label: "Durée", value: duration },
                       { label: "Budget", value: budget },
-                      { label: "Groupe", value: group },
+                      { label: "Groupe", value: `${group} · ${travelers} pers.` },
                       { label: "Départ", value: departCity },
                       { label: "Intérêts", value: selectedInterests.slice(0, 2).join(", ") || "Non sélectionnés" },
                     ].map(({ label, value }) => (
@@ -338,73 +368,81 @@ export default function CreerItinerairePage() {
           </>
         ) : (
           /* Generated itinerary */
-          <div>
+          plan && <div className="print:p-0">
             <div
-              className="rounded-2xl p-5 mb-6 flex items-center gap-3 text-white"
+              className="rounded-2xl p-5 mb-6 flex items-center gap-3 text-white print:hidden"
               style={{ background: "linear-gradient(135deg, #C9A227, #A07A18)" }}
             >
               <CheckCircle2 size={24} />
               <div>
                 <div className="font-bold">Votre itinéraire est prêt ! ✨</div>
-                <div className="text-white/80 text-sm">Généré par Claude AI (Anthropic) en 2.3 secondes</div>
+                <div className="text-white/80 text-sm">
+                  {plan.engine === "claude" ? "Rédigé par Claude (Anthropic)" : "Composé par le moteur TANGOUIRA"} à partir de {plan.program.length} jours de prestations réelles · {(plan.generatedInMs / 1000).toFixed(1)} s
+                </div>
               </div>
             </div>
 
             <div className="bg-white rounded-3xl overflow-hidden shadow-moroccan">
-              <div
-                className="relative h-48"
-                style={{ background: "linear-gradient(180deg, #1C0505 0%, #2A0808 100%)" }}
-              >
-                <img
-                  src="https://images.unsplash.com/photo-1548013146-72479768bada?w=800&q=80"
-                  alt="Itinéraire"
-                  className="w-full h-full object-cover opacity-60"
-                />
+              <div className="relative h-56" style={{ background: "linear-gradient(180deg, #1C0505 0%, #2A0808 100%)" }}>
+                {plan.image && <img src={plan.image} alt={plan.destinations[0]} className="w-full h-full object-cover opacity-60" />}
                 <div className="absolute bottom-4 left-5 right-5">
-                  <h2 className="text-2xl font-black text-white" style={{ fontFamily: "var(--font-display)" }}>
-                    {sampleItinerary.title}
-                  </h2>
-                  <div className="flex gap-3 text-white/70 text-sm mt-1">
-                    <span><Clock size={12} className="inline mr-1" />{duration}</span>
-                    <span><DollarSign size={12} className="inline mr-1" />{budget}</span>
-                    <span><MapPin size={12} className="inline mr-1" />Départ {departCity}</span>
+                  <h2 className="text-2xl font-black text-white" style={{ fontFamily: "var(--font-display)" }}>{plan.title}</h2>
+                  <div className="flex flex-wrap gap-3 text-white/80 text-sm mt-1">
+                    <span><Clock size={12} className="inline mr-1" />{plan.days} jours</span>
+                    <span><DollarSign size={12} className="inline mr-1" />{plan.budget}</span>
+                    <span><MapPin size={12} className="inline mr-1" />{plan.destinations.join(" → ")}</span>
+                    <span><Users size={12} className="inline mr-1" />{plan.estimate.travelers} voyageur(s)</span>
                   </div>
                 </div>
               </div>
 
               <div className="p-6">
-                {sampleItinerary.days.map((day) => (
-                  <div key={day.day} className="mb-8">
+                <p className="text-moroccan-700 text-sm leading-relaxed mb-6">{plan.description}</p>
+
+                <div className="grid sm:grid-cols-4 gap-3 mb-8">
+                  {[
+                    ["Hébergement", plan.estimate.breakdown.hebergement],
+                    ["Activités", plan.estimate.breakdown.activites],
+                    ["Repas", plan.estimate.breakdown.repas],
+                    ["Transport", plan.estimate.breakdown.transport],
+                  ].map(([l, v]) => (
+                    <div key={l as string} className="rounded-xl bg-moroccan-100 px-3 py-2.5">
+                      <div className="text-[11px] uppercase tracking-wide text-moroccan-600">{l}</div>
+                      <div className="font-bold text-moroccan-800 text-sm">{fmtMAD(v as number)}</div>
+                    </div>
+                  ))}
+                  <div className="sm:col-span-4 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-2" style={{ background: "#FDF8EE", border: "1px solid #EBD9AE" }}>
+                    <span className="text-sm text-moroccan-700">Budget estimé : <b>{fmtMAD(plan.estimate.perPerson)}</b> / personne</span>
+                    <span className="text-sm font-black text-moroccan-800">Total {fmtMAD(plan.estimate.total)}</span>
+                  </div>
+                </div>
+
+                {plan.program.map((day) => (
+                  <div key={day.day} className="mb-8 break-inside-avoid">
                     <div className="flex items-center gap-3 mb-4">
-                      <div
-                        className="w-10 h-10 rounded-xl flex items-center justify-center text-white font-bold"
-                        style={{ background: "linear-gradient(135deg, #C9A227, #A07A18)" }}
-                      >
+                      <div className="w-10 h-10 rounded-xl flex items-center justify-center text-white font-bold" style={{ background: "linear-gradient(135deg, #C9A227, #A07A18)" }}>
                         J{day.day}
                       </div>
                       <div>
-                        <div className="font-bold text-moroccan-800">{day.city}</div>
-                        <div className="text-moroccan-600 text-xs">{day.activities.length} activités planifiées</div>
+                        <div className="font-bold text-moroccan-800">{day.title}</div>
+                        <div className="text-moroccan-600 text-xs">{day.city} · {day.items.length} étapes{day.stay && <> · Nuit : {day.stay.name}</>}</div>
                       </div>
                     </div>
-
                     <div className="relative pl-8">
                       <div className="timeline-line" />
                       <div className="space-y-3">
-                        {day.activities.map((activity, i) => (
+                        {day.items.map((activity, i) => (
                           <div key={i} className="relative flex gap-3">
-                            <div
-                              className="absolute -left-8 top-1.5 w-3 h-3 rounded-full border-2 border-white"
-                              style={{ background: activity.type === "culture" ? "#1C0505" : activity.type === "food" ? "#D4A644" : activity.type === "360" ? "#1A6B5A" : "#6B5E4F" }}
-                            />
-                            <span className="text-moroccan-600 text-xs w-12 flex-shrink-0 pt-0.5">{activity.time}</span>
-                            <div className={`flex-1 p-2.5 rounded-xl text-sm ${
-                              activity.type === "360"
-                                ? "bg-teal/10 text-teal border border-teal/20"
-                                : "bg-moroccan-100 text-moroccan-800"
-                            }`}>
-                              {activity.type === "360" && "🥽 "}
-                              {activity.label}
+                            <div className="absolute -left-8 top-1.5 w-3 h-3 rounded-full border-2 border-white"
+                              style={{ background: activity.type === "culture" ? "#1C0505" : activity.type === "food" ? "#D4A644" : activity.type === "360" ? "#1A6B5A" : activity.type === "activity" ? "#9B2419" : "#6B5E4F" }} />
+                            <span className="text-moroccan-600 text-xs w-12 flex-shrink-0 pt-2.5">{activity.time}</span>
+                            <div className={`flex-1 p-2.5 rounded-xl text-sm flex items-center justify-between gap-3 ${activity.type === "360" ? "bg-teal/10 text-teal border border-teal/20" : "bg-moroccan-100 text-moroccan-800"}`}>
+                              <span>{activity.type === "360" && "🥽 "}{activity.label}</span>
+                              {activity.href && (
+                                <Link href={activity.href} className="text-xs font-bold whitespace-nowrap text-primary hover:underline print:hidden">
+                                  {activity.type === "360" ? "Voir" : activity.price ? `Réserver · ${activity.price} MAD` : "Voir"}
+                                </Link>
+                              )}
                             </div>
                           </div>
                         ))}
@@ -413,16 +451,19 @@ export default function CreerItinerairePage() {
                   </div>
                 ))}
 
-                <div className="flex gap-3">
-                  <button className="btn-primary flex-1 justify-center">
-                    <CheckCircle2 size={16} />
+                <div className="flex flex-col sm:flex-row gap-3 print:hidden">
+                  <button onClick={handleSave} disabled={saving} className="btn-primary flex-1 justify-center">
+                    {saving ? <Loader2 size={16} className="animate-spin" /> : <CheckCircle2 size={16} />}
                     Sauvegarder l&apos;itinéraire
                   </button>
-                  <button className="flex-1 px-4 py-2.5 rounded-xl border border-moroccan-200 text-moroccan-600 hover:border-primary/30 text-sm font-medium transition-all">
-                    Modifier
+                  <button onClick={() => { setPlan(null); setStep(0); }} className="flex-1 px-4 py-2.5 rounded-xl border border-moroccan-200 text-moroccan-600 hover:border-primary/30 text-sm font-medium transition-all">
+                    Modifier mes critères
                   </button>
-                  <button className="flex-1 px-4 py-2.5 rounded-xl border border-moroccan-200 text-moroccan-600 hover:border-primary/30 text-sm font-medium transition-all">
-                    📥 Export PDF
+                  <button onClick={handleGenerate} disabled={loading} className="flex-1 px-4 py-2.5 rounded-xl border border-moroccan-200 text-moroccan-600 hover:border-primary/30 text-sm font-medium transition-all">
+                    {loading ? "Génération…" : "🔄 Régénérer"}
+                  </button>
+                  <button onClick={() => window.print()} className="flex-1 px-4 py-2.5 rounded-xl border border-moroccan-200 text-moroccan-600 hover:border-primary/30 text-sm font-medium transition-all">
+                    📥 Imprimer / PDF
                   </button>
                 </div>
               </div>

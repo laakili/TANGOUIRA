@@ -1,11 +1,11 @@
-import { partners } from "@/lib/data";
+import type { Partner } from "@/lib/types";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 
 const GOLD = "#C9A227";
 const WINE = "#1C0505";
 
-export default function PartnersSection() {
+export default function PartnersSection({ partners }: { partners: Partner[] }) {
   return (
     <section className="py-16" style={{ background: WINE, borderTop: `1px solid ${GOLD}20` }}>
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">

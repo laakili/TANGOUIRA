@@ -1,15 +1,19 @@
 import Link from "next/link";
 import { ArrowRight, Play, Headphones, Clock } from "lucide-react";
-import { podcasts } from "@/lib/data";
+import type { PodcastItem } from "@/lib/types";
 import { IconCircleButton } from "@/components/ui/buttons";
 
 const GOLD = "#C9A227";
 const WINE = "#1C0505";
 
-export default function PodcastsPreview() {
+export default function PodcastsPreview({ podcasts }: { podcasts: PodcastItem[] }) {
   return (
-    <section className="py-20" style={{ background: "#FDFAF4" }}>
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <section className="py-20 relative overflow-hidden" style={{ background: "linear-gradient(160deg, #0E0101 0%, #1C0303 55%, #2A0606 100%)" }}>
+      {/* Gold shimmer borders */}
+      <div className="absolute top-0 inset-x-0 h-[2px]" style={{ background: `linear-gradient(90deg, transparent, ${GOLD}60, ${GOLD}, ${GOLD}60, transparent)` }} />
+      {/* Subtle ambient glow */}
+      <div className="absolute inset-0 opacity-8 pointer-events-none" style={{ background: `radial-gradient(ellipse 50% 60% at 20% 40%, rgba(201,162,39,.15), transparent)` }} />
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
 
         {/* ── Header ── */}
         <div className="flex flex-col md:flex-row items-start md:items-end justify-between gap-6 mb-10">
@@ -19,10 +23,10 @@ export default function PodcastsPreview() {
               <span className="text-[10px] font-bold uppercase tracking-[.3em]" style={{ color: GOLD }}>Podcasts & Audioguides</span>
               <div className="h-px w-8" style={{ background: GOLD }} />
             </div>
-            <h2 className="font-black text-encre leading-tight" style={{ fontFamily: "var(--font-display)", fontSize: "clamp(1.75rem, 4vw, 2.75rem)" }}>
+            <h2 className="font-black leading-tight" style={{ fontFamily: "var(--font-display)", fontSize: "clamp(1.75rem, 4vw, 2.75rem)", color: "rgba(245,230,200,.95)" }}>
               Écoutez le <span style={{ color: GOLD }}>Maroc</span>
             </h2>
-            <p className="text-pierre text-sm mt-3 max-w-md leading-relaxed">
+            <p className="text-sm mt-3 max-w-md leading-relaxed" style={{ color: "rgba(245,230,200,.55)" }}>
               Podcasts culturels, audioguides géolocalisés, narrations historiques —
               le patrimoine marocain en audio haute qualité.
             </p>
@@ -44,9 +48,10 @@ export default function PodcastsPreview() {
               <div
                 className="group rounded-2xl overflow-hidden cursor-pointer transition-all duration-300 hover:-translate-y-1"
                 style={{
-                  background: "white",
-                  border: "1px solid #E2D4C4",
-                  boxShadow: "0 2px 8px rgba(25,18,8,.06)",
+                  background: "rgba(255,255,255,.05)",
+                  border: `1px solid rgba(201,162,39,.2)`,
+                  boxShadow: "0 4px 20px rgba(0,0,0,.3)",
+                  backdropFilter: "blur(8px)",
                 }}
               >
                 {/* Thumbnail */}
@@ -82,10 +87,10 @@ export default function PodcastsPreview() {
                   <div className="text-[10px] font-bold uppercase tracking-wider mb-1.5" style={{ color: GOLD }}>
                     {pod.series}
                   </div>
-                  <h4 className="font-semibold text-sm leading-snug line-clamp-2 mb-1.5" style={{ color: WINE }}>
+                  <h4 className="font-semibold text-sm leading-snug line-clamp-2 mb-1.5" style={{ color: "rgba(245,230,200,.9)" }}>
                     {pod.title}
                   </h4>
-                  <p className="text-xs line-clamp-2" style={{ color: "#8B7355" }}>{pod.description}</p>
+                  <p className="text-xs line-clamp-2" style={{ color: "rgba(245,230,200,.45)" }}>{pod.description}</p>
                 </div>
               </div>
             </Link>

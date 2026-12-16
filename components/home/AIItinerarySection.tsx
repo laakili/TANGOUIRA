@@ -2,7 +2,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { Sparkles, ArrowRight, Clock, DollarSign, MapPin, Star } from "lucide-react";
-import { itineraries } from "@/lib/data";
+import type { Itinerary } from "@/lib/types";
 import { PillOption } from "@/components/ui/buttons";
 
 const GOLD  = "#C9A227";
@@ -51,7 +51,7 @@ function PillGroup({
   );
 }
 
-export default function AIItinerarySection() {
+export default function AIItinerarySection({ itineraries }: { itineraries: Itinerary[] }) {
   const [duration, setDuration] = useState("4–7 jours");
   const [budget, setBudget]     = useState("Moyen");
   const [selected, setSelected] = useState<string[]>(["Culture"]);
@@ -60,7 +60,7 @@ export default function AIItinerarySection() {
     setSelected((p) => p.includes(i) ? p.filter((x) => x !== i) : [...p, i].slice(0, 3));
 
   return (
-    <section className="py-20" style={{ background: "linear-gradient(160deg, #F4E4CC 0%, #ECD5B0 100%)" }}>
+    <section className="py-20 relative" style={{ background: "linear-gradient(160deg, #EDD9A8 0%, #DEC882 40%, #D4B96A 100%)" }}>
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-16 items-start">
 
@@ -116,7 +116,7 @@ export default function AIItinerarySection() {
               <ArrowRight size={15} />
             </Link>
             <p className="text-pierre text-xs mt-3">
-              ✨ Propulsé par Claude AI · Résultat en moins de 5 secondes
+              ✨ Planification intelligente · Résultat en quelques secondes
             </p>
           </div>
 
@@ -131,9 +131,9 @@ export default function AIItinerarySection() {
                 <div
                   className="group flex gap-4 p-4 rounded-2xl cursor-pointer transition-all hover:-translate-y-0.5"
                   style={{
-                    background: idx === 0 ? `rgba(28,5,5,.96)` : "rgba(255,255,255,.85)",
-                    border: idx === 0 ? `1px solid ${GOLD}50` : "1px solid rgba(201,162,39,.2)",
-                    boxShadow: idx === 0 ? `0 8px 24px rgba(28,5,5,.25), 0 0 0 1px ${GOLD}20` : "0 2px 12px rgba(25,18,8,.07)",
+                    background: idx === 0 ? `rgba(28,5,5,.97)` : "rgba(255,255,255,.55)",
+                    border: idx === 0 ? `1px solid ${GOLD}55` : "1px solid rgba(201,162,39,.35)",
+                    boxShadow: idx === 0 ? `0 8px 24px rgba(28,5,5,.35), 0 0 0 1px ${GOLD}20` : "0 4px 16px rgba(25,18,8,.12)",
                   }}
                 >
                   <div className="w-20 h-20 rounded-xl overflow-hidden flex-shrink-0">

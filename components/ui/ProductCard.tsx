@@ -1,17 +1,20 @@
 "use client";
 import Link from "next/link";
-import { Heart, ShoppingCart, Star, MapPin } from "lucide-react";
+import { ShoppingCart, Star, MapPin } from "lucide-react";
+import { cart } from "@/lib/client/cart";
+import { FavoriteButton } from "@/components/ui/Actions";
 import { useState } from "react";
-import type { Product } from "@/lib/data";
+import type { Product } from "@/lib/types";
 
 interface Props { product: Product }
 
 export default function ProductCard({ product: p }: Props) {
-  const [liked, setLiked] = useState(false);
   const [added, setAdded] = useState(false);
 
   function handleCart(e: React.MouseEvent) {
     e.preventDefault();
+    if (p.stock < 1) return;
+    cart.add({ productId: p.id, name: p.name, price: p.price, image: p.images[0], stock: p.stock, artisan: p.artisanName });
     setAdded(true);
     setTimeout(() => setAdded(false), 2000);
   }
@@ -30,13 +33,7 @@ export default function ProductCard({ product: p }: Props) {
           />
 
           {/* Wishlist */}
-          <button
-            onClick={(e) => { e.preventDefault(); setLiked(!liked); }}
-            className="absolute top-3 right-3 w-8 h-8 rounded-full flex items-center justify-center shadow-sm transition-all"
-            style={liked ? { background: "#C9A227", color: "#1C0505" } : { background: "white", color: "#897869" }}
-          >
-            <Heart size={13} className={liked ? "fill-current" : ""} />
-          </button>
+          <FavoriteButton targetType="product" targetId={p.id} className="absolute top-3 right-3 w-8 h-8 rounded-full flex items-center justify-center shadow-sm transition-all bg-white text-[#897869]" />
 
           {/* Category badge */}
           <div className="absolute top-3 left-3">
@@ -93,7 +90,7 @@ export default function ProductCard({ product: p }: Props) {
               }
             >
               <ShoppingCart size={12} />
-              {added ? "Ajouté ✓" : "Ajouter"}
+              {p.stock < 1 ? "Épuisé" : added ? "Ajouté ✓" : "Ajouter"}
             </button>
           </div>
         </div>

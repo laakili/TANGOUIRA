@@ -1,4 +1,8 @@
-import { itineraries, destinations, virtualTours } from "@/lib/data";
+import { getItinerary, getDestinations } from "@/lib/server/repo";
+import { buildPlan, type PlanDay, type Budget } from "@/lib/server/planner";
+import { BookButton } from "@/components/booking/BookingModal";
+import { FavoriteButton, ShareButton, PrintButton } from "@/components/ui/Actions";
+import ReviewsSection from "@/components/ui/ReviewsSection";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft, Clock, DollarSign, MapPin, Star, Sparkles, Calendar, Download, Share2, Heart } from "lucide-react";
@@ -8,13 +12,9 @@ interface Props {
   params: Promise<{ id: string }>;
 }
 
-export async function generateStaticParams() {
-  return itineraries.map((i) => ({ id: i.id }));
-}
-
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id } = await params;
-  const itin = itineraries.find((i) => i.id === id);
+  const itin = getItinerary(id);
   if (!itin) return { title: "Itinéraire introuvable" };
   return { title: itin.title, description: itin.description };
 }
@@ -26,49 +26,24 @@ const budgetIcons: Record<string, string> = {
   luxe: "👑",
 };
 
-const sampleDays = [
-  {
-    day: 1,
-    city: "Fès",
-    activities: [
-      { time: "10h00", label: "Arrivée à Fès, installation au Riad", icon: "🏨" },
-      { time: "14h00", label: "Visite de la Médina de Fès el-Bali (UNESCO)", icon: "🏛️" },
-      { time: "17h00", label: "Tanneries Chouara — Vue panoramique", icon: "👁️" },
-      { time: "20h00", label: "Dîner gastronomique traditionnel", icon: "🍽️" },
-    ],
-  },
-  {
-    day: 2,
-    city: "Fès → Meknès → Volubilis",
-    activities: [
-      { time: "9h00", label: "Médersa Bou Inania", icon: "🕌" },
-      { time: "12h00", label: "Route vers Meknès — Bab Mansour", icon: "🚗" },
-      { time: "14h00", label: "Ruines romaines de Volubilis (UNESCO)", icon: "🏺" },
-      { time: "19h00", label: "Retour à Fès, soirée libre", icon: "🌙" },
-    ],
-  },
-  {
-    day: 3,
-    city: "Rabat",
-    activities: [
-      { time: "8h00", label: "Départ vers Rabat (3h)", icon: "🚗" },
-      { time: "11h00", label: "Tour Hassan & Mausolée Mohammed V", icon: "🏛️" },
-      { time: "14h00", label: "Médina de Rabat — Souk El-Ghezel", icon: "🛍️" },
-      { time: "17h00", label: "Kasbah des Oudaïas — Vue sur l'Atlantique", icon: "🌊" },
-    ],
-  },
-];
+const PER_DAY: Record<string, number> = { economique: 650, moyen: 1300, premium: 2600, luxe: 5200 };
+const TYPE_ICON: Record<string, string> = { culture: "🏛️", food: "🍽️", hotel: "🏨", transport: "🚗", activity: "🎯", "360": "🥽", free: "🌿" };
 
 export default async function ItineraireDetailPage({ params }: Props) {
   const { id } = await params;
-  const itin = itineraries.find((i) => i.id === id);
+  const itin = getItinerary(id);
   if (!itin) notFound();
 
-  const itinDestinations = destinations.filter((d) =>
-    itin.destinations.some((name) => d.name.includes(name))
+  const itinDestinations = getDestinations().filter((d) =>
+    itin.destinations.some((name) => d.name.includes(name) || name.includes(d.name.split(" ")[0]))
   );
+  const plan = buildPlan({ days: itin.days, budget: itin.budget as Budget, interests: itin.interests, destinations: itin.destinations, title: itin.title });
+  const saved = (itin as { program?: PlanDay[] }).program;
+  const program: PlanDay[] = Array.isArray(saved) && saved.length && "items" in saved[0] ? saved : plan.program;
+  const pricePerPerson = PER_DAY[itin.budget] * itin.days;
 
   return (
+    <>
     <div className="min-h-screen bg-cream pt-16">
       {/* Hero */}
       <div className="relative h-72 overflow-hidden">
@@ -88,7 +63,7 @@ export default async function ItineraireDetailPage({ params }: Props) {
             {itin.generatedByAI && (
               <span className="flex items-center gap-1.5 w-fit px-2.5 py-1 bg-primary rounded-full text-white text-xs font-bold mb-2">
                 <Sparkles size={10} />
-                Généré par IA Claude (Anthropic)
+                Itinéraire généré par l&apos;IA TANGOUIRA
               </span>
             )}
             <h1
@@ -152,8 +127,8 @@ export default async function ItineraireDetailPage({ params }: Props) {
                 Programme jour par jour
               </h3>
               <div className="space-y-8">
-                {sampleDays.map((day) => (
-                  <div key={day.day}>
+                {program.map((day) => (
+                  <div key={day.day} className="break-inside-avoid">
                     <div className="flex items-center gap-3 mb-4">
                       <div
                         className="w-10 h-10 rounded-xl flex items-center justify-center text-white font-black text-sm"
@@ -162,29 +137,25 @@ export default async function ItineraireDetailPage({ params }: Props) {
                         J{day.day}
                       </div>
                       <div>
-                        <div className="font-bold text-moroccan-800">{day.city}</div>
-                        <div className="text-moroccan-600 text-xs">{day.activities.length} étapes</div>
+                        <div className="font-bold text-moroccan-800">{day.title}</div>
+                        <div className="text-moroccan-600 text-xs">{day.city} · {day.items.length} étapes{day.stay && <> · Nuit : {day.stay.name}</>}</div>
                       </div>
                     </div>
                     <div className="relative pl-8 space-y-3">
                       <div className="timeline-line" />
-                      {day.activities.map((act, i) => (
+                      {day.items.map((act, i) => (
                         <div key={i} className="flex gap-3 relative">
                           <div className="absolute -left-8 top-2 w-3 h-3 rounded-full bg-primary border-2 border-white" />
-                          <span className="text-moroccan-600 text-xs w-12 flex-shrink-0 pt-0.5">{act.time}</span>
-                          <div className="flex-1 p-2.5 rounded-xl bg-moroccan-100 text-moroccan-800 text-sm">
-                            {act.icon} {act.label}
+                          <span className="text-moroccan-600 text-xs w-12 flex-shrink-0 pt-2.5">{act.time}</span>
+                          <div className="flex-1 p-2.5 rounded-xl bg-moroccan-100 text-moroccan-800 text-sm flex items-center justify-between gap-3">
+                            <span>{TYPE_ICON[act.type] ?? "•"} {act.label}</span>
+                            {act.href && <Link href={act.href} className="text-xs font-bold text-primary whitespace-nowrap hover:underline print:hidden">{act.type === "360" ? "Voir en 360°" : "Détails"}</Link>}
                           </div>
                         </div>
                       ))}
                     </div>
                   </div>
                 ))}
-                <div className="text-center text-moroccan-600 text-sm py-3 border-2 border-dashed border-moroccan-200 rounded-xl">
-                  + {itin.days - sampleDays.length} autres journées détaillées...
-                  <br />
-                  <span className="text-primary text-xs">Sauvegardez l&apos;itinéraire pour voir le programme complet</span>
-                </div>
               </div>
             </div>
 
@@ -215,10 +186,13 @@ export default async function ItineraireDetailPage({ params }: Props) {
             {/* Action card */}
             <div className="bg-white rounded-2xl p-5 border border-moroccan-200">
               <div className="space-y-2">
-                <button className="btn-primary w-full justify-center">
+                <BookButton
+                  className="btn-primary w-full justify-center"
+                  target={{ type: "itineraire", itemId: itin.id, itemName: itin.title, unitPrice: pricePerPerson, subtitle: `${itin.days} jours · ${itin.destinations.join(" → ")}`, image: itin.image }}
+                >
                   <Calendar size={16} />
-                  Réserver cet itinéraire
-                </button>
+                  Réserver ce circuit
+                </BookButton>
                 <Link
                   href="/itineraires/creer"
                   className="flex items-center justify-center gap-2 w-full py-2.5 rounded-xl border border-moroccan-200 text-moroccan-600 hover:border-primary/30 hover:text-primary text-sm font-medium transition-all"
@@ -227,19 +201,11 @@ export default async function ItineraireDetailPage({ params }: Props) {
                   Personnaliser avec l&apos;IA
                 </Link>
                 <div className="flex gap-2">
-                  <button className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl border border-moroccan-200 text-moroccan-600 hover:text-primary text-xs font-medium transition-all">
-                    <Download size={12} />
-                    PDF
-                  </button>
-                  <button className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl border border-moroccan-200 text-moroccan-600 hover:text-primary text-xs font-medium transition-all">
-                    <Share2 size={12} />
-                    Partager
-                  </button>
-                  <button className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl border border-moroccan-200 text-moroccan-600 hover:text-primary text-xs font-medium transition-all">
-                    <Heart size={12} />
-                    Favoris
-                  </button>
+                  <PrintButton className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl border border-moroccan-200 text-moroccan-600 hover:text-primary text-xs font-medium transition-all" />
+                  <ShareButton title={itin.title} label className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl border border-moroccan-200 text-moroccan-600 hover:text-primary text-xs font-medium transition-all" />
+                  <FavoriteButton targetType="itinerary" targetId={itin.id} label className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl border border-moroccan-200 text-moroccan-600 hover:text-primary text-xs font-medium transition-all" />
                 </div>
+                <p className="text-[11px] text-center text-moroccan-500 pt-1">À partir de {pricePerPerson.toLocaleString("fr-FR")} MAD / personne, hébergement et guide inclus</p>
               </div>
             </div>
 
@@ -263,25 +229,27 @@ export default async function ItineraireDetailPage({ params }: Props) {
               <h4 className="font-bold mb-3">Estimation budget</h4>
               <div className="space-y-2 text-sm">
                 {[
-                  { label: "Hébergement", value: "1 200 MAD/nuit" },
-                  { label: "Repas", value: "200-400 MAD/jour" },
-                  { label: "Transport", value: "500 MAD/pers." },
-                  { label: "Entrées sites", value: "300 MAD/pers." },
+                  { label: "Hébergement", value: plan.estimate.breakdown.hebergement },
+                  { label: "Activités", value: plan.estimate.breakdown.activites },
+                  { label: "Repas", value: plan.estimate.breakdown.repas },
+                  { label: "Transport", value: plan.estimate.breakdown.transport },
                 ].map(({ label, value }) => (
                   <div key={label} className="flex justify-between text-white/85">
                     <span>{label}</span>
-                    <span className="font-medium">{value}</span>
+                    <span className="font-medium">{value.toLocaleString("fr-FR")} MAD</span>
                   </div>
                 ))}
               </div>
               <div className="mt-3 pt-3 border-t border-white/30 flex justify-between font-bold">
-                <span>Total estimé</span>
-                <span>~12 000 MAD</span>
+                <span>En autonomie / pers.</span>
+                <span>~{plan.estimate.perPerson.toLocaleString("fr-FR")} MAD</span>
               </div>
             </div>
           </div>
         </div>
       </div>
     </div>
+    {!(itin as { userId?: string }).userId && <ReviewsSection targetType="itinerary" targetId={itin.id} />}
+    </>
   );
 }

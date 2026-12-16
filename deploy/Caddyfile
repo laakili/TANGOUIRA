@@ -1,0 +1,11 @@
+# /etc/caddy/Caddyfile — HTTPS automatique (Let's Encrypt) devant Next.js
+tangouira.com {
+	encode zstd gzip
+	reverse_proxy localhost:3000
+	header Strict-Transport-Security "max-age=31536000; includeSubDomains"
+}
+
+# www → domaine principal
+www.tangouira.com {
+	redir https://tangouira.com{uri} permanent
+}

@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
-import { MapPin, Mail, Phone, ArrowRight, Globe, Share2 } from "lucide-react";
+import { MapPin, Mail, Phone, Camera, ThumbsUp, Play } from "lucide-react";
+import NewsletterForm from "@/components/ui/NewsletterForm";
 
 const LINKS = [
   {
@@ -32,7 +33,10 @@ const LINKS = [
   },
 ];
 
-export default function Footer() {
+type FooterInfo = { address: string; email: string; phone: string; socials: Record<string, string> };
+const DEFAULT_INFO: FooterInfo = { address: "Meknès, Maroc", email: "contact@tangouira.ma", phone: "+212 5 35 00 20 30", socials: {} };
+
+export default function Footer({ info = DEFAULT_INFO }: { info?: FooterInfo }) {
   return (
     <footer
       className="zellige-bg-dark"
@@ -51,17 +55,7 @@ export default function Footer() {
                 Destinations, offres exclusives, guides culturels — chaque semaine.
               </p>
             </div>
-            <form className="flex w-full max-w-md gap-2" onSubmit={(e) => e.preventDefault()}>
-              <input
-                type="email"
-                placeholder="votre@email.com"
-                className="flex-1 px-4 py-2.5 rounded-xl text-sm text-white placeholder-pierre-400 outline-none transition-colors"
-                style={{ background: "rgba(255,255,255,.07)", border: "1px solid rgba(255,255,255,.12)" }}
-              />
-              <button type="submit" className="btn btn-gold flex-shrink-0 text-sm py-2.5 px-5">
-                S&apos;abonner <ArrowRight size={14} />
-              </button>
-            </form>
+            <div className="w-full max-w-md"><NewsletterForm source="footer" dark placeholder="votre@email.com" /></div>
           </div>
         </div>
       </div>
@@ -91,9 +85,9 @@ export default function Footer() {
 
             <div className="space-y-2.5">
               {[
-                { Icon: MapPin, text: "Meknès, Maroc" },
-                { Icon: Mail,   text: "contact@tangouira.ma" },
-                { Icon: Phone,  text: "+212 6 00 00 00 00" },
+                { Icon: MapPin, text: info.address },
+                { Icon: Mail,   text: info.email },
+                { Icon: Phone,  text: info.phone },
               ].map(({ Icon, text }) => (
                 <div key={text} className="flex items-center gap-2.5 text-pierre-400 text-sm">
                   <Icon size={14} className="text-or flex-shrink-0" />
@@ -103,14 +97,18 @@ export default function Footer() {
             </div>
 
             <div className="flex items-center gap-2">
-              {[Globe, Share2].map((Icon, i) => (
-                <button
-                  key={i}
+              {([["instagram", Camera], ["facebook", ThumbsUp], ["youtube", Play]] as const).map(([k, Icon]) => info.socials[k] && (
+                <a
+                  key={k}
+                  href={info.socials[k]}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={k}
                   className="w-9 h-9 rounded-lg flex items-center justify-center text-pierre-400 hover:text-white transition-colors"
                   style={{ background: "rgba(201,162,39,.08)", border: "1px solid rgba(201,162,39,.2)" }}
                 >
                   <Icon size={16} />
-                </button>
+                </a>
               ))}
               <span className="text-pierre-400 text-xs ml-2">🇲🇦 Fait au Maroc</span>
             </div>
@@ -144,11 +142,21 @@ export default function Footer() {
         className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-pierre-400"
         style={{ borderTop: "1px solid rgba(255,255,255,.07)" }}
       >
-        <span>© 2026 TANGOUIRA. Tous droits réservés.</span>
+        <span>© {new Date().getFullYear()} TANGOUIRA. Tous droits réservés.</span>
         <div className="flex items-center gap-4 flex-wrap justify-center">
           <Link href="/a-propos"    className="hover:text-white transition-colors">À propos</Link>
           <span className="opacity-30">·</span>
           <Link href="/partenaires" className="hover:text-white transition-colors">Partenaires</Link>
+          <span className="opacity-30">·</span>
+          <Link href="/contact" className="hover:text-white transition-colors">Contact</Link>
+          <span className="opacity-30">·</span>
+          <Link href="/reservation" className="hover:text-white transition-colors">Suivre une réservation</Link>
+          <span className="opacity-30">·</span>
+          <Link href="/mentions-legales" className="hover:text-white transition-colors">Mentions légales</Link>
+          <span className="opacity-30">·</span>
+          <Link href="/confidentialite" className="hover:text-white transition-colors">Confidentialité</Link>
+          <span className="opacity-30">·</span>
+          <Link href="/credits-photos" className="hover:text-white transition-colors">Crédits photos</Link>
           <span className="opacity-30">·</span>
           <span className="flex items-center gap-1.5">
             <span className="w-1.5 h-1.5 rounded-full bg-vert inline-block" />

@@ -1,4 +1,4 @@
-import { virtualTours, destinations } from "@/lib/data";
+import { getDestinations, getTours } from "@/lib/server/repo";
 import Link from "next/link";
 import { Camera, Search } from "lucide-react";
 import type { Metadata } from "next";
@@ -8,13 +8,11 @@ export const metadata: Metadata = {
   description: "Découvrez notre galerie de photographies haute résolution du Maroc. Médinas, désert, côtes, architecture — la beauté du Maroc en images.",
 };
 
-const allImages = [
-  ...destinations.map((d) => ({ ...d, type: "destination", images: d.images })),
-];
-
 const categories = ["Tout", "Médinas", "Désert", "Architecture", "Artisanat", "Nature", "Gastronomie"];
 
 export default function GaleriePage() {
+  const destinations = getDestinations();
+  const virtualTours = getTours();
   const images = destinations.flatMap((d) =>
     d.images.map((img) => ({ src: img, name: d.name, slug: d.slug, category: d.category[0] }))
   );

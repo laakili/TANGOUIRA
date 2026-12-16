@@ -1,15 +1,20 @@
 import Link from "next/link";
 import { ArrowRight, ShoppingBag, Shield, Star, Truck } from "lucide-react";
 import ProductCard from "@/components/ui/ProductCard";
-import { products } from "@/lib/data";
+import type { Product } from "@/lib/types";
 
 const GOLD = "#C9A227";
 const WINE = "#1C0505";
 
-export default function MarketplaceSection() {
+export default function MarketplaceSection({ products }: { products: Product[] }) {
   return (
-    <section className="py-20" style={{ background: "#FDFAF4" }}>
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <section className="py-20 relative overflow-hidden" style={{ background: "linear-gradient(165deg, #0A0101 0%, #1A0404 50%, #250707 100%)" }}>
+      {/* Gold shimmer borders */}
+      <div className="absolute top-0 inset-x-0 h-[2px]" style={{ background: `linear-gradient(90deg, transparent, ${GOLD}60, ${GOLD}, ${GOLD}60, transparent)` }} />
+      <div className="absolute bottom-0 inset-x-0 h-[1px]" style={{ background: `linear-gradient(90deg, transparent, ${GOLD}30, ${GOLD}50, ${GOLD}30, transparent)` }} />
+      {/* Ambient glow */}
+      <div className="absolute inset-0 opacity-10 pointer-events-none" style={{ background: `radial-gradient(ellipse 60% 50% at 80% 50%, ${GOLD}40, transparent)` }} />
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
 
         {/* ── Header ── */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-10 mb-12">
@@ -20,10 +25,10 @@ export default function MarketplaceSection() {
               <span className="text-[10px] font-bold uppercase tracking-[.3em]" style={{ color: GOLD }}>Artisanat Authentique</span>
               <div className="h-px w-8" style={{ background: GOLD }} />
             </div>
-            <h2 className="font-black text-encre mb-4" style={{ fontFamily: "var(--font-display)", fontSize: "clamp(1.75rem, 4vw, 2.75rem)" }}>
+            <h2 className="font-black mb-4" style={{ fontFamily: "var(--font-display)", fontSize: "clamp(1.75rem, 4vw, 2.75rem)", color: "rgba(245,230,200,.95)" }}>
               Marketplace <span style={{ color: GOLD }}>Artisanale</span>
             </h2>
-            <p className="text-pierre text-sm sm:text-base leading-relaxed max-w-lg mb-5">
+            <p className="text-sm sm:text-base leading-relaxed max-w-lg mb-5" style={{ color: "rgba(245,230,200,.6)" }}>
               Achetez directement auprès des artisans et coopératives du Maroc.
               Chaque pièce raconte une histoire, chaque achat soutient un savoir-faire ancestral.
             </p>
@@ -33,7 +38,7 @@ export default function MarketplaceSection() {
                 { icon: Star,   label: "Commerce équitable" },
                 { icon: Truck,  label: "Livraison internationale" },
               ].map(({ icon: Icon, label }) => (
-                <div key={label} className="flex items-center gap-2 text-sm font-medium" style={{ color: "#5C4A36" }}>
+                <div key={label} className="flex items-center gap-2 text-sm font-medium" style={{ color: "rgba(245,230,200,.7)" }}>
                   <Icon size={14} style={{ color: GOLD }} />
                   {label}
                 </div>
@@ -80,7 +85,7 @@ export default function MarketplaceSection() {
               key={label}
               href={href}
               className="px-4 py-2 rounded-full text-sm font-medium transition-all"
-              style={{ background: "white", color: "#5C4A36", border: `1px solid #DDD0BC` }}
+              style={{ background: "rgba(255,255,255,.06)", color: "rgba(245,230,200,.8)", border: `1px solid rgba(201,162,39,.3)` }}
             >
               {label}
             </Link>

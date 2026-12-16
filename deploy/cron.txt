@@ -1,0 +1,3 @@
+# crontab -e  (utilisateur qui fait tourner le site)
+# Sauvegarde chaque nuit à 3 h, 14 jours conservés
+0 3 * * * cd /home/tangouira/tangouira && /usr/bin/node scripts/backup.mjs >> /home/tangouira/backup.log 2>&1

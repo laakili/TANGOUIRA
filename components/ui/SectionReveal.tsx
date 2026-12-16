@@ -1,24 +1,28 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useRef } from "react";
+import { motion, useInView, useReducedMotion, type Variants } from "framer-motion";
 
 type Variant = "fadeUp" | "fadeDown" | "fadeLeft" | "fadeRight" | "zoomIn" | "flipUp";
 
 interface Props {
   children: React.ReactNode;
   variant?:   Variant;
-  delay?:     number;
-  duration?:  number;
-  threshold?: number;
+  delay?:     number;   // ms
+  duration?:  number;   // ms
+  threshold?: number;   // 0-1
   className?: string;
 }
 
-const TRANSFORMS: Record<Variant, { from: string; to: string }> = {
-  fadeUp:   { from: "translateY(52px) scale(.97)", to: "translateY(0) scale(1)" },
-  fadeDown: { from: "translateY(-40px) scale(.97)", to: "translateY(0) scale(1)" },
-  fadeLeft: { from: "translateX(-60px) scale(.97)", to: "translateX(0) scale(1)" },
-  fadeRight:{ from: "translateX(60px) scale(.97)",  to: "translateX(0) scale(1)" },
-  zoomIn:   { from: "scale(.88)",                   to: "scale(1)" },
-  flipUp:   { from: "perspective(800px) rotateX(18deg) translateY(40px)", to: "perspective(800px) rotateX(0deg) translateY(0)" },
+const VARIANTS: Record<Variant, Variants> = {
+  fadeUp:    { hidden: { opacity: 0, y: 52,  scale: 0.97 }, visible: { opacity: 1, y: 0, scale: 1 } },
+  fadeDown:  { hidden: { opacity: 0, y: -40, scale: 0.97 }, visible: { opacity: 1, y: 0, scale: 1 } },
+  fadeLeft:  { hidden: { opacity: 0, x: -60, scale: 0.97 }, visible: { opacity: 1, x: 0, scale: 1 } },
+  fadeRight: { hidden: { opacity: 0, x: 60,  scale: 0.97 }, visible: { opacity: 1, x: 0, scale: 1 } },
+  zoomIn:    { hidden: { opacity: 0, scale: 0.88 },          visible: { opacity: 1, scale: 1 } },
+  flipUp:    {
+    hidden:  { opacity: 0, rotateX: 18, y: 40, perspective: 800 },
+    visible: { opacity: 1, rotateX: 0,  y: 0,  perspective: 800 },
+  },
 };
 
 export default function SectionReveal({
@@ -29,41 +33,34 @@ export default function SectionReveal({
   threshold = 0.12,
   className = "",
 }: Props) {
-  const ref = useRef<HTMLDivElement>(null);
-  // Always start hidden — no sessionStorage, no SSR mismatch
-  const [visible, setVisible] = useState(false);
+  const ref            = useRef<HTMLDivElement>(null);
+  const prefersReduced = useReducedMotion();
 
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
+  // Bidirectional — hide when leaving viewport, show when entering
+  const isInView = useInView(ref, { amount: threshold, once: false });
 
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        // Bidirectional: show when entering, hide when leaving
-        setVisible(entry.isIntersecting);
-      },
-      { threshold }
-    );
-
-    observer.observe(el);
-    return () => observer.disconnect();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const { from, to } = TRANSFORMS[variant];
+  const transition = prefersReduced
+    ? { duration: 0.01 }
+    : {
+        type:      "spring" as const,
+        damping:   22,
+        stiffness: 90,
+        delay:     delay / 1000,
+        // exit is faster than enter (UX guideline: exit ~60% of enter duration)
+        ...(isInView ? {} : { duration: (duration * 0.6) / 1000 }),
+      };
 
   return (
-    <div
+    <motion.div
       ref={ref}
       className={className}
-      style={{
-        opacity:    visible ? 1 : 0,
-        transform:  visible ? to : from,
-        transition: `opacity ${duration}ms cubic-bezier(.22,1,.36,1) ${delay}ms, transform ${duration}ms cubic-bezier(.22,1,.36,1) ${delay}ms`,
-        willChange: "opacity, transform",
-      }}
+      variants={VARIANTS[variant]}
+      initial="hidden"
+      animate={isInView ? "visible" : "hidden"}
+      transition={transition}
+      style={{ willChange: "opacity, transform" }}
     >
       {children}
-    </div>
+    </motion.div>
   );
 }

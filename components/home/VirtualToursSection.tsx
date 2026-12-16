@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { ArrowRight, Play } from "lucide-react";
 import TourCard from "@/components/ui/TourCard";
-import { virtualTours } from "@/lib/data";
+import type { VirtualTour } from "@/lib/types";
 import { useSlotCoordinator, slotStyle } from "@/lib/useRotatingSlot";
 
 const GOLD = "#C9A227";
@@ -11,7 +11,7 @@ const WINE = "#1C0505";
 // 1 large (slot 0) + 4 small (slots 1-4)
 const SLOT_COUNT = 5;
 
-export default function VirtualToursSection() {
+export default function VirtualToursSection({ virtualTours }: { virtualTours: VirtualTour[] }) {
   const { indices, flippingSlot, flipOut } = useSlotCoordinator(virtualTours, SLOT_COUNT);
 
   return (

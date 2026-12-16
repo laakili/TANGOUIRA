@@ -1,95 +1,41 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
-import { ChevronDown, MapPin, Calendar, Search, Play } from "lucide-react";
+import { ChevronDown, MapPin, Calendar, Search, Play, Globe, ChevronLeft, ChevronRight } from "lucide-react";
+import { defaultHeroSlides, type HeroSlide } from "@/lib/heroData";
+
+const Hero360Viewer = dynamic(() => import("@/components/ui/Hero360Viewer"), { ssr: false });
 
 // ── Design tokens ──────────────────────────────────────────────
 const GOLD  = "#C9A227";
 const WINE  = "#1C0505";
 const CREAM = "#F5E6C8";
 
-// ── Slides ─────────────────────────────────────────────────────
-const SLIDES = [
-  {
-    image: "https://images.unsplash.com/photo-1548013146-72479768bada?w=1920&q=90",
-    city: "Fès",
-    label: "Capitale Spirituelle",
-    region: "Fès-Meknès",
-    tagline: "Labyrinthe millénaire, médinas vivantes",
-  },
-  {
-    image: "https://images.unsplash.com/photo-1517821362941-f7f753200fef?w=1920&q=90",
-    city: "Marrakech",
-    label: "La Ville Rouge",
-    region: "Marrakech-Safi",
-    tagline: "Jemaa el-Fna, souks et palais secrets",
-  },
-  {
-    image: "https://images.unsplash.com/photo-1548248823-ce16a73b6d49?w=1920&q=90",
-    city: "Chefchaouen",
-    label: "La Cité Bleue",
-    region: "Tanger-Tétouan",
-    tagline: "Ruelles bleues suspendues dans le Rif",
-  },
-  {
-    image: "https://images.unsplash.com/photo-1509316785289-025f5b846b35?w=1920&q=90",
-    city: "Sahara",
-    label: "Erg Chebbi · Merzouga",
-    region: "Drâa-Tafilalet",
-    tagline: "Dunes d'or à perte de vue",
-  },
-  {
-    image: "https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=1920&q=90",
-    city: "Essaouira",
-    label: "La Cité des Alizés",
-    region: "Marrakech-Safi",
-    tagline: "Remparts océaniques, médina blanche et bleue",
-  },
-  {
-    image: "https://images.unsplash.com/photo-1539037116277-4db20889f2d4?w=1920&q=90",
-    city: "Casablanca",
-    label: "La Métropole",
-    region: "Casablanca-Settat",
-    tagline: "Mosquée Hassan II, art déco et modernité",
-  },
-  {
-    image: "https://images.unsplash.com/photo-1577048982768-5cb3e7ddfa23?w=1920&q=90",
-    city: "Aït Benhaddou",
-    label: "Kasbah Millénaire",
-    region: "Souss-Massa",
-    tagline: "Forteresse de terre cuite, patrimoine UNESCO",
-  },
-  {
-    image: "https://images.unsplash.com/photo-1590579491624-f98f36d4c763?w=1920&q=90",
-    city: "Rabat",
-    label: "La Capitale Royale",
-    region: "Rabat-Salé",
-    tagline: "Tour Hassan, Kasbah des Oudayas et Corniche",
-  },
-];
+const INTERVAL = 7000;
 
 // ── Magic letter component ─────────────────────────────────────
 function MagicLetter({ letter, index, mouse }: { letter: string; index: number; mouse: { x: number; y: number } }) {
   const [hovered, setHovered] = useState(false);
-  const delay = index * 0.07;
-  const floatY = Math.sin((index / 9) * Math.PI) * 6; // wave offset per letter
+  const delay   = index * 0.07;
+  const floatY  = Math.sin((index / 9) * Math.PI) * 6;
 
   return (
     <span
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       style={{
-        display: "inline-block",
-        color: hovered ? GOLD : CREAM,
+        display:    "inline-block",
+        color:      hovered ? GOLD : CREAM,
         textShadow: hovered
           ? `0 0 30px ${GOLD}, 0 0 60px ${GOLD}88, 0 0 100px ${GOLD}44`
           : `${mouse.x * 10}px ${mouse.y * 6}px 30px rgba(201,162,39,${0.15 + Math.abs(mouse.x) * 0.35}), 0 0 40px rgba(201,162,39,${0.08 + Math.abs(mouse.x) * 0.2})`,
-        transform: hovered
+        transform:  hovered
           ? `translateY(-12px) scale(1.15) rotateZ(${index % 2 === 0 ? -4 : 4}deg)`
           : `translateY(${floatY}px)`,
         transition: `color 0.2s, text-shadow 0.2s, transform ${hovered ? "0.18s" : "0.35s"} cubic-bezier(.34,1.56,.64,1)`,
-        animation: `heroLetterIn 0.7s cubic-bezier(.22,1,.36,1) ${delay}s both`,
-        cursor: "default",
+        animation:  `heroLetterIn 0.7s cubic-bezier(.22,1,.36,1) ${delay}s both`,
+        cursor:     "default",
       }}
     >
       {letter}
@@ -110,34 +56,42 @@ function GoldDivider() {
   );
 }
 
-export default function HeroSection() {
-  const [slide, setSlide]     = useState(0);
+export default function HeroSection({ initialSlides }: { initialSlides?: HeroSlide[] }) {
+  const [slides]  = useState<HeroSlide[]>(
+    initialSlides && initialSlides.length > 0
+      ? initialSlides
+      : defaultHeroSlides.filter(s => s.active).sort((a, b) => a.order - b.order)
+  );
+  const [idx,     setIdx]     = useState(0);
   const [visible, setVisible] = useState(true);
-  const [mouse, setMouse]     = useState({ x: 0, y: 0 });
+  const [mouse,   setMouse]   = useState({ x: 0, y: 0 });
+  const [ready,   setReady]   = useState(false);
+  const timerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   function handleMouseMove(e: React.MouseEvent<HTMLElement>) {
     const { left, top, width, height } = e.currentTarget.getBoundingClientRect();
-    const x = ((e.clientX - left) / width  - 0.5) * 2; // -1 to 1
-    const y = ((e.clientY - top)  / height - 0.5) * 2; // -1 to 1
+    const x = ((e.clientX - left) / width  - 0.5) * 2;
+    const y = ((e.clientY - top)  / height - 0.5) * 2;
     setMouse({ x, y });
   }
   function handleMouseLeave() { setMouse({ x: 0, y: 0 }); }
 
-  useEffect(() => {
-    const t = setInterval(() => {
-      setVisible(false);
-      setTimeout(() => { setSlide((p) => (p + 1) % SLIDES.length); setVisible(true); }, 400);
-    }, 6000);
-    return () => clearInterval(t);
-  }, []);
-
-  const go = (i: number) => {
-    if (i === slide) return;
+  const go = (next: number) => {
+    clearTimeout(timerRef.current);
     setVisible(false);
-    setTimeout(() => { setSlide(i); setVisible(true); }, 320);
+    setTimeout(() => { setIdx((next + slides.length) % slides.length); setVisible(true); }, 350);
   };
 
-  const s = SLIDES[slide];
+  // Auto-advance
+  useEffect(() => {
+    if (!ready || slides.length <= 1) return;
+    timerRef.current = setTimeout(() => go(idx + 1), INTERVAL);
+    return () => clearTimeout(timerRef.current);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [idx, ready, slides.length]);
+
+  if (slides.length === 0) return null;
+  const s = slides[idx];
 
   return (
     <section
@@ -146,28 +100,82 @@ export default function HeroSection() {
       onMouseLeave={handleMouseLeave}
     >
 
-      {/* ── Slideshow images ── */}
-      {SLIDES.map((sl, i) => (
-        <div
-          key={sl.city}
-          className={`absolute inset-0 transition-opacity duration-1000 ${i === slide ? "opacity-100" : "opacity-0"}`}
-        >
-          <img src={sl.image} alt={sl.city} className="w-full h-full object-cover" loading={i === 0 ? "eager" : "lazy"} />
-        </div>
-      ))}
+      {/* ── 360° PSV background (when panoramaUrl available) ── */}
+      {s.panoramaUrl ? (
+        <>
+          {/* PSV viewer — pointerEvents: none so UI still works */}
+          <Hero360Viewer
+            key="hero-psv"
+            panoramaUrl={s.panoramaUrl}
+            onReady={() => setReady(true)}
+          />
+          {/* Fallback static image behind PSV during load */}
+          {!ready && (
+            <div className="absolute inset-0 z-[1]">
+              <img src={s.image} alt={s.city} className="w-full h-full object-cover" />
+            </div>
+          )}
+        </>
+      ) : (
+        /* ── Static fallback slideshow ── */
+        slides.map((sl, i) => (
+          <div
+            key={sl.id}
+            className={`absolute inset-0 transition-opacity duration-1000 ${i === idx ? "opacity-100" : "opacity-0"}`}
+          >
+            <img src={sl.image} alt={sl.city} className="w-full h-full object-cover" loading={i === 0 ? "eager" : "lazy"} />
+          </div>
+        ))
+      )}
 
-      {/* ── Layered overlays for luxury depth ── */}
-      <div className="absolute inset-0" style={{ background: `linear-gradient(to bottom, ${WINE}CC 0%, ${WINE}66 35%, ${WINE}E6 100%)` }} />
-      <div className="absolute inset-0" style={{ background: "radial-gradient(ellipse 80% 60% at 50% 45%, transparent 0%, rgba(28,5,5,.45) 100%)" }} />
-      {/* Gold vignette top */}
-      <div className="absolute top-0 inset-x-0 h-32" style={{ background: `linear-gradient(to bottom, ${WINE}99, transparent)` }} />
+      {/* ── Layered overlays ── */}
+      <div className="absolute inset-0 z-[5]" style={{ background: `linear-gradient(to bottom, ${WINE}CC 0%, ${WINE}66 35%, ${WINE}E6 100%)` }} />
+      <div className="absolute inset-0 z-[5]" style={{ background: "radial-gradient(ellipse 80% 60% at 50% 45%, transparent 0%, rgba(28,5,5,.45) 100%)" }} />
+      <div className="absolute top-0 inset-x-0 h-32 z-[5]" style={{ background: `linear-gradient(to bottom, ${WINE}99, transparent)` }} />
+
+      {/* ── 360° Live badge (quand panorama actif et prêt) ── */}
+      {s.panoramaUrl && ready && (
+        <div className="absolute top-[88px] left-5 z-20 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-black/50 backdrop-blur-md text-white text-[11px] font-bold border border-white/15">
+          <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
+          360° · Auto-rotate
+        </div>
+      )}
+
+      {/* ── Stats panoramas (haut droite) ── */}
+      <div className="absolute top-[88px] right-5 z-20 hidden md:flex items-center gap-4 text-[11px]" style={{ color: `${GOLD}80` }}>
+        <span className="flex items-center gap-1"><Globe size={11} style={{ color: GOLD }} />{slides.length} panoramas</span>
+        <span className="flex items-center gap-1.5">
+          <span className="w-1.5 h-1.5 rounded-full" style={{ background: GOLD }} />
+          {String(idx + 1).padStart(2, "0")} / {String(slides.length).padStart(2, "0")}
+        </span>
+      </div>
+
+      {/* ── Prev / Next arrows ── */}
+      {slides.length > 1 && (
+        <>
+          <button
+            onClick={() => go(idx - 1)}
+            className="absolute left-4 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full flex items-center justify-center text-white/50 hover:text-white hover:bg-white/15 transition-all z-20"
+            style={{ border: "1px solid rgba(201,162,39,.25)" }}
+          >
+            <ChevronLeft size={18} />
+          </button>
+          <button
+            onClick={() => go(idx + 1)}
+            className="absolute right-4 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full flex items-center justify-center text-white/50 hover:text-white hover:bg-white/15 transition-all z-20"
+            style={{ border: "1px solid rgba(201,162,39,.25)" }}
+          >
+            <ChevronRight size={18} />
+          </button>
+        </>
+      )}
 
       {/* ── Ornamental corner frames ── */}
-      <svg className="absolute top-24 left-6 opacity-20 hidden lg:block" width="60" height="60" viewBox="0 0 60 60" fill="none">
+      <svg className="absolute top-24 left-6 opacity-20 hidden lg:block z-10" width="60" height="60" viewBox="0 0 60 60" fill="none">
         <path d="M2 2 L2 20 M2 2 L20 2" stroke={GOLD} strokeWidth="1.5"/>
         <path d="M8 8 L8 18 M8 8 L18 8" stroke={GOLD} strokeWidth="0.8"/>
       </svg>
-      <svg className="absolute top-24 right-6 opacity-20 hidden lg:block" width="60" height="60" viewBox="0 0 60 60" fill="none">
+      <svg className="absolute top-24 right-6 opacity-20 hidden lg:block z-10" width="60" height="60" viewBox="0 0 60 60" fill="none">
         <path d="M58 2 L58 20 M58 2 L40 2" stroke={GOLD} strokeWidth="1.5"/>
         <path d="M52 8 L52 18 M52 8 L42 8" stroke={GOLD} strokeWidth="0.8"/>
       </svg>
@@ -193,10 +201,7 @@ export default function HeroSection() {
           {/* Tagline under logo */}
           <div className="mb-5 flex items-center gap-3" style={{ marginTop: "-30px" }}>
             <div className="h-px w-8" style={{ background: `linear-gradient(to right, transparent, ${GOLD})` }} />
-            <span
-              className="text-[11px] font-bold uppercase tracking-[.28em]"
-              style={{ color: GOLD }}
-            >
+            <span className="text-[11px] font-bold uppercase tracking-[.28em]" style={{ color: GOLD }}>
               From Tanga To Lagouira
             </span>
             <div className="h-px w-8" style={{ background: `linear-gradient(to left, transparent, ${GOLD})` }} />
@@ -205,10 +210,7 @@ export default function HeroSection() {
           {/* Ornamental badge */}
           <div className="mb-4">
             <GoldDivider />
-            <div
-              className="inline-flex items-center gap-2 px-6 py-1.5 my-2 text-[10px] font-bold uppercase tracking-[.3em]"
-              style={{ color: GOLD, letterSpacing: "0.3em" }}
-            >
+            <div className="inline-flex items-center gap-2 px-6 py-1.5 my-2 text-[10px] font-bold uppercase tracking-[.3em]" style={{ color: GOLD }}>
               <span className="w-1 h-1 rounded-full inline-block" style={{ background: GOLD }} />
               Maroc Authentique
               <span className="w-1 h-1 rounded-full inline-block" style={{ background: GOLD }} />
@@ -221,11 +223,11 @@ export default function HeroSection() {
             className="font-black leading-none tracking-tight mb-3"
             style={{
               fontFamily: "var(--font-display)",
-              fontSize: "clamp(3.5rem, 10vw, 8rem)",
-              display: "inline-block",
-              cursor: "default",
+              fontSize:   "clamp(3.5rem, 10vw, 8rem)",
+              display:    "inline-block",
+              cursor:     "default",
               perspective: "800px",
-              transform: `rotateY(${mouse.x * 6}deg) rotateX(${-mouse.y * 4}deg)`,
+              transform:  `rotateY(${mouse.x * 6}deg) rotateX(${-mouse.y * 4}deg)`,
               transition: "transform 0.15s ease-out",
             }}
           >
@@ -258,9 +260,9 @@ export default function HeroSection() {
               href="/explorer/destinations"
               className="flex items-center gap-2 px-7 py-3.5 rounded-xl text-sm font-bold transition-all hover:scale-105"
               style={{
-                background: `linear-gradient(135deg, ${GOLD}, #A87D1A)`,
-                color: WINE,
-                boxShadow: `0 4px 20px rgba(201,162,39,.4)`,
+                background:  `linear-gradient(135deg, ${GOLD}, #A87D1A)`,
+                color:       WINE,
+                boxShadow:   `0 4px 20px rgba(201,162,39,.4)`,
               }}
             >
               <Search size={15} />
@@ -270,9 +272,9 @@ export default function HeroSection() {
               href="/360/visites"
               className="flex items-center gap-2 px-7 py-3.5 rounded-xl text-sm font-bold transition-all hover:scale-105"
               style={{
-                background: "rgba(245,230,200,.08)",
-                color: CREAM,
-                border: `1px solid rgba(201,162,39,.45)`,
+                background:    "rgba(245,230,200,.08)",
+                color:         CREAM,
+                border:        `1px solid rgba(201,162,39,.45)`,
                 backdropFilter: "blur(12px)",
               }}
             >
@@ -285,10 +287,10 @@ export default function HeroSection() {
           <div
             className="flex flex-col sm:flex-row w-full max-w-2xl rounded-2xl overflow-hidden"
             style={{
-              background: "rgba(28,5,5,.55)",
+              background:    "rgba(28,5,5,.55)",
               backdropFilter: "blur(20px)",
-              border: `1px solid rgba(201,162,39,.3)`,
-              boxShadow: `0 8px 32px rgba(28,5,5,.5), inset 0 1px 0 rgba(201,162,39,.15)`,
+              border:        `1px solid rgba(201,162,39,.3)`,
+              boxShadow:     `0 8px 32px rgba(28,5,5,.5), inset 0 1px 0 rgba(201,162,39,.15)`,
             }}
           >
             <div className="flex items-center gap-2.5 flex-1 px-4 py-3.5">
@@ -314,8 +316,8 @@ export default function HeroSection() {
               className="m-2 px-6 py-2.5 rounded-xl text-sm font-bold flex-shrink-0 transition-all hover:scale-105"
               style={{
                 background: `linear-gradient(135deg, ${GOLD}, #A87D1A)`,
-                color: WINE,
-                boxShadow: `0 2px 12px rgba(201,162,39,.35)`,
+                color:      WINE,
+                boxShadow:  `0 2px 12px rgba(201,162,39,.35)`,
               }}
             >
               Rechercher
@@ -324,17 +326,17 @@ export default function HeroSection() {
         </div>
 
         {/* ── Bottom bar ── */}
-        <div className="relative flex items-end justify-between px-6 pb-8">
+        <div className="relative flex items-end justify-between px-6 pb-8 z-20">
 
           {/* City pills */}
           <div className="hidden md:flex items-center gap-2">
-            {SLIDES.map((sl, i) => (
+            {slides.map((sl, i) => (
               <button
-                key={sl.city}
+                key={sl.id}
                 onClick={() => go(i)}
                 className="px-4 py-1.5 rounded-full text-xs font-semibold transition-all"
                 style={
-                  i === slide
+                  i === idx
                     ? { background: GOLD, color: WINE }
                     : { background: "rgba(201,162,39,.12)", color: "rgba(245,230,200,.65)", border: `1px solid rgba(201,162,39,.25)` }
                 }
@@ -346,15 +348,15 @@ export default function HeroSection() {
 
           {/* Dot indicators */}
           <div className="absolute left-1/2 -translate-x-1/2 bottom-8 flex items-center gap-2">
-            {SLIDES.map((_, i) => (
+            {slides.map((_, i) => (
               <button
                 key={i}
                 onClick={() => go(i)}
                 className="rounded-full transition-all duration-300"
                 style={{
-                  width: i === slide ? "28px" : "6px",
-                  height: "6px",
-                  background: i === slide ? GOLD : "rgba(201,162,39,.3)",
+                  width:      i === idx ? "28px" : "6px",
+                  height:     "6px",
+                  background: i === idx ? GOLD : "rgba(201,162,39,.3)",
                 }}
               />
             ))}
@@ -367,6 +369,15 @@ export default function HeroSection() {
           </div>
         </div>
       </div>
+
+      <style>{`
+        @keyframes heroLetterIn {
+          from { opacity: 0; transform: translateY(24px) scale(0.8); }
+          to   { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        .psv-container { width: 100% !important; height: 100% !important; }
+        .psv-loader    { display: none !important; }
+      `}</style>
     </section>
   );
 }

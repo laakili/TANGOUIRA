@@ -1,4 +1,4 @@
-import { virtualTours } from "@/lib/data";
+import { getTours } from "@/lib/server/repo";
 import Link from "next/link";
 import { Play, Eye, Clock, Video } from "lucide-react";
 import type { Metadata } from "next";
@@ -8,10 +8,10 @@ export const metadata: Metadata = {
   description: "Découvrez le Maroc en vidéo 360° immersive. Médinas, désert, montagne — vivez l'expérience avant votre voyage.",
 };
 
-const videos360 = virtualTours.filter((t) => t.type === "360_video");
-const allVideos = virtualTours; // fallback to all if no 360_video type
-
 export default function Videos360Page() {
+  const virtualTours = getTours();
+  const videos360 = virtualTours.filter((t) => t.type === "360_video");
+  const allVideos = virtualTours;
   const displayed = videos360.length > 0 ? videos360 : allVideos;
 
   return (

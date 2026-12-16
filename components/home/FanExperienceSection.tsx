@@ -1,11 +1,11 @@
 import Link from "next/link";
 import { Trophy, ArrowRight, MapPin } from "lucide-react";
-import { fanExperience2030 } from "@/lib/data";
+import type { HostCity, FanPack } from "@/lib/types";
 
 const GOLD = "#C9A227";
 const WINE = "#1C0505";
 
-export default function FanExperienceSection() {
+export default function FanExperienceSection({ fanExperience2030 }: { fanExperience2030: { hostCities: HostCity[]; packs: FanPack[] } }) {
   const matchDay = new Date("2030-06-11");
   const today    = new Date();
   const daysLeft = Math.ceil((matchDay.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
@@ -138,7 +138,7 @@ export default function FanExperienceSection() {
                 ))}
               </ul>
               <Link
-                href="/fan-experience-2030/packs"
+                href="/fan-experience-2030#packs"
                 className="block text-center px-4 py-2.5 rounded-xl font-semibold text-sm transition-all hover:opacity-90"
                 style={
                   idx === 1

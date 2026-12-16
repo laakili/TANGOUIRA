@@ -1,4 +1,5 @@
-import Link from "next/link";
+import { getTransports, getRoutes } from "@/lib/server/repo";
+import { BookButton } from "@/components/booking/BookingModal";
 import { Car, Train, Plane, Bus, MapPin, ArrowRight } from "lucide-react";
 import type { Metadata } from "next";
 
@@ -7,63 +8,12 @@ export const metadata: Metadata = {
   description: "Organisez vos déplacements au Maroc : location de voiture, transferts aéroport, trains ONCF, bus CTM et circuits privés.",
 };
 
-const transportOptions = [
-  {
-    id: "car",
-    icon: Car,
-    title: "Location de voiture",
-    subtitle: "Liberté totale de mouvement",
-    description: "Louez votre véhicule auprès de nos partenaires certifiés. Citadine, SUV ou 4x4 pour le désert.",
-    price: "250 MAD / jour",
-    features: ["Kilométrage illimité", "Assurance incluse", "Livraison aéroport", "GPS offert"],
-    color: "#1A6B5A",
-    popular: false,
-  },
-  {
-    id: "transfer",
-    icon: Car,
-    title: "Transferts & Chauffeurs",
-    subtitle: "Confort et ponctualité",
-    description: "Chauffeurs privés professionnels pour vos transferts aéroport, excursions et circuits VIP.",
-    price: "400 MAD / trajet",
-    features: ["Chauffeur anglophone", "Voiture climatisée", "Ponctualité garantie", "Suivi GPS temps réel"],
-    color: "#1C0505",
-    popular: true,
-  },
-  {
-    id: "train",
-    icon: Train,
-    title: "Train ONCF",
-    subtitle: "Confortable et économique",
-    description: "Le réseau ferroviaire marocain relie les principales villes. Réservez vos billets en ligne.",
-    price: "120 MAD / trajet",
-    features: ["Casablanca ↔ Fès", "Casablanca ↔ Marrakech", "Climatisation", "Wifi en 1ère classe"],
-    color: "#2C3E6B",
-    popular: false,
-  },
-  {
-    id: "bus",
-    icon: Bus,
-    title: "Bus CTM / Supratours",
-    subtitle: "Économique et fiable",
-    description: "Bus de qualité reliant toutes les villes du Maroc à des tarifs accessibles.",
-    price: "80 MAD / trajet",
-    features: ["Réseau national complet", "Climatisation", "Bagages inclus", "Ponctualité"],
-    color: "#D4A644",
-    popular: false,
-  },
-];
-
-const popularRoutes = [
-  { from: "Casablanca", to: "Marrakech", duration: "3h", price: "120 MAD", mode: "Train" },
-  { from: "Fès", to: "Chefchaouen", duration: "2h30", price: "80 MAD", mode: "Bus" },
-  { from: "Marrakech", to: "Merzouga", duration: "8h", price: "350 MAD", mode: "4x4 privé" },
-  { from: "Casablanca", to: "Fès", duration: "4h", price: "150 MAD", mode: "Train" },
-  { from: "Marrakech", to: "Essaouira", duration: "2h30", price: "90 MAD", mode: "Bus" },
-  { from: "Agadir", to: "Taroudant", duration: "1h30", price: "60 MAD", mode: "Taxi collectif" },
-];
+const ICONS = { car: Car, transfer: Car, train: Train, bus: Bus, "4x4": Car } as const;
 
 export default function TransportPage() {
+  const transportOptions = getTransports().map((t) => ({ ...t, icon: ICONS[t.kind] ?? Car }));
+  const popularRoutes = getRoutes();
+  const transfer = transportOptions.find((t) => t.kind === "transfer");
   return (
     <div className="min-h-screen bg-cream pt-16">
       {/* Hero */}
@@ -137,9 +87,10 @@ export default function TransportPage() {
 
                   <div className="flex items-center justify-between">
                     <div>
-                      <span className="text-lg font-black text-moroccan-black">{opt.price}</span>
+                      <span className="text-lg font-black text-moroccan-black">{opt.price} MAD</span>
+                      <span className="text-moroccan-600 text-xs"> / {opt.unit}</span>
                     </div>
-                    <button className="btn-primary text-xs px-4 py-2">Réserver</button>
+                    <BookButton className="btn-primary text-xs px-4 py-2" target={{ type: "transport", itemId: opt.id, itemName: opt.title, unitPrice: opt.price, subtitle: opt.subtitle }}>Réserver</BookButton>
                   </div>
                 </div>
               </div>
@@ -154,9 +105,10 @@ export default function TransportPage() {
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {popularRoutes.map((route) => (
-              <div
-                key={`${route.from}-${route.to}`}
-                className="card-hover bg-white rounded-xl p-4 border border-moroccan-200 flex items-center gap-3 cursor-pointer"
+              <BookButton
+                key={route.id}
+                className="card-hover bg-white rounded-xl p-4 border border-moroccan-200 flex items-center gap-3 cursor-pointer text-left w-full"
+                target={{ type: "transport", itemId: `route:${route.id}`, itemName: `${route.mode} ${route.from} → ${route.to}`, unitPrice: route.price, subtitle: `Durée ${route.duration}` }}
               >
                 <div className="flex-1">
                   <div className="flex items-center gap-2 text-moroccan-800 font-semibold text-sm">
@@ -171,10 +123,10 @@ export default function TransportPage() {
                   </div>
                 </div>
                 <div className="text-right">
-                  <div className="text-primary font-bold text-sm">{route.price}</div>
-                  <div className="text-moroccan-600 text-[10px]">dès</div>
+                  <div className="text-primary font-bold text-sm">{route.price} MAD</div>
+                  <div className="text-moroccan-600 text-[10px]">par trajet</div>
                 </div>
-              </div>
+              </BookButton>
             ))}
           </div>
         </div>
@@ -192,9 +144,11 @@ export default function TransportPage() {
             Chauffeur vous attendant à l'arrivée avec pancarte nominative.
             Ponctualité garantie ou remboursé.
           </p>
-          <button className="px-8 py-3 bg-white text-primary font-bold rounded-xl hover:bg-cream transition-colors">
-            Réserver mon transfert
-          </button>
+          {transfer && (
+            <BookButton className="px-8 py-3 bg-white text-primary font-bold rounded-xl hover:bg-cream transition-colors" target={{ type: "transport", itemId: transfer.id, itemName: "Transfert aéroport avec chauffeur", unitPrice: transfer.price, subtitle: "Accueil avec pancarte nominative" }}>
+              Réserver mon transfert
+            </BookButton>
+          )}
         </div>
       </div>
     </div>

@@ -1,3 +1,4 @@
+import { getPosts } from "@/lib/server/repo";
 import Link from "next/link";
 import type { Metadata } from "next";
 
@@ -6,74 +7,15 @@ export const metadata: Metadata = {
   description: "Guides de voyage, conseils pratiques, actualités touristiques et découvertes culturelles du Maroc sur le blog TANGOUIRA.",
 };
 
-const articles = [
-  {
-    id: "1",
-    title: "Les 10 incontournables de la Médina de Fès",
-    excerpt: "Labyrinthe millénaire, la médina de Fès fascine et dépayse. Voici les sites à ne manquer sous aucun prétexte lors de votre visite.",
-    image: "https://images.unsplash.com/photo-1548013146-72479768bada?w=600&q=80",
-    category: "Guide",
-    date: "12 Avril 2026",
-    readTime: "8 min",
-    author: "Équipe TANGOUIRA",
-  },
-  {
-    id: "2",
-    title: "Sahara : comment préparer votre nuit dans les dunes",
-    excerpt: "Bivouac, dromadaire, lever de soleil... Tout ce qu'il faut savoir pour vivre une nuit inoubliable dans l'Erg Chebbi.",
-    image: "https://images.unsplash.com/photo-1509316785289-025f5b846b35?w=600&q=80",
-    category: "Aventure",
-    date: "8 Avril 2026",
-    readTime: "6 min",
-    author: "Karim T.",
-  },
-  {
-    id: "3",
-    title: "Gastronomie marocaine : les 15 plats à goûter absolument",
-    excerpt: "Tajine, couscous, pastilla... La cuisine marocaine est un voyage en soi. Notre guide complet des saveurs incontournables.",
-    image: "https://images.unsplash.com/photo-1608686207856-001b95cf60ca?w=600&q=80",
-    category: "Gastronomie",
-    date: "5 Avril 2026",
-    readTime: "10 min",
-    author: "Fatima B.",
-  },
-  {
-    id: "4",
-    title: "Chefchaouen en hiver : la ville bleue sous un autre angle",
-    excerpt: "Loin des foules estivales, Chefchaouen révèle en hiver ses ruelles désertes et ses couleurs bleues encore plus intenses.",
-    image: "https://images.unsplash.com/photo-1539020142294-6b8b33bf7024?w=600&q=80",
-    category: "Découverte",
-    date: "2 Avril 2026",
-    readTime: "5 min",
-    author: "Équipe TANGOUIRA",
-  },
-  {
-    id: "5",
-    title: "Guide complet pour acheter de l'artisanat marocain",
-    excerpt: "Authentique ou touristique ? Comment reconnaître un vrai produit artisanal marocain, négocier et éviter les pièges.",
-    image: "https://images.unsplash.com/photo-1565193566173-7a0ee3dbe261?w=600&q=80",
-    category: "Artisanat",
-    date: "28 Mars 2026",
-    readTime: "7 min",
-    author: "Mohammed A.",
-  },
-  {
-    id: "6",
-    title: "Coupe du Monde 2030 au Maroc : ce qu'il faut savoir",
-    excerpt: "Villes hôtes, stades, fan zones, itinéraires supporters — notre guide complet pour profiter de la CDM 2030 au Maroc.",
-    image: "https://images.unsplash.com/photo-1569087169062-7ebb06af07c9?w=600&q=80",
-    category: "CDM 2030",
-    date: "25 Mars 2026",
-    readTime: "12 min",
-    author: "Équipe TANGOUIRA",
-  },
-];
+const fmt = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
 
-const categories = ["Tous", "Guide", "Aventure", "Gastronomie", "Artisanat", "CDM 2030", "Découverte"];
-
-export default function BlogPage() {
-  const featured = articles[0];
-  const rest = articles.slice(1);
+export default async function BlogPage({ searchParams }: { searchParams: Promise<{ categorie?: string }> }) {
+  const { categorie } = await searchParams;
+  const all = getPosts().map((p) => ({ ...p, id: p.slug, date: fmt(p.publishedAt) }));
+  const categories = ["Tous", ...[...new Set(all.map((a) => a.category))]];
+  const articles = categorie ? all.filter((a) => a.category === categorie) : all;
+  const featured = (!categorie && all.find((a) => a.featured)) || articles[0];
+  const rest = articles.filter((a) => a !== featured);
 
   return (
     <div className="min-h-screen bg-cream pt-16">
@@ -100,19 +42,24 @@ export default function BlogPage() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
         {/* Category filters */}
         <div className="flex gap-2 mb-8 flex-wrap">
-          {categories.map((cat) => (
-            <button
-              key={cat}
-              className="px-4 py-2 rounded-full text-sm font-medium transition-all"
-              style={{ background: "white", color: "#4A3525", border: "1px solid #DDD0BC" }}
-            >
-              {cat}
-            </button>
-          ))}
+          {categories.map((cat) => {
+            const on = (cat === "Tous" && !categorie) || cat === categorie;
+            return (
+              <Link
+                key={cat}
+                href={cat === "Tous" ? "/blog" : `/blog?categorie=${encodeURIComponent(cat)}`}
+                scroll={false}
+                className="px-4 py-2 rounded-full text-sm font-medium transition-all"
+                style={on ? { background: "#9B2419", color: "white", border: "1px solid #9B2419" } : { background: "white", color: "#4A3525", border: "1px solid #DDD0BC" }}
+              >
+                {cat} <span className="opacity-60 text-xs">{cat === "Tous" ? all.length : all.filter((a) => a.category === cat).length}</span>
+              </Link>
+            );
+          })}
         </div>
 
         {/* Featured article */}
-        <div className="mb-10">
+        {featured && <div className="mb-10">
           <Link href={`/blog/${featured.id}`}>
             <div className="card-hover grid grid-cols-1 md:grid-cols-2 bg-white rounded-3xl overflow-hidden border border-moroccan-200 cursor-pointer">
               <div className="relative h-64 md:h-auto overflow-hidden">
@@ -146,7 +93,7 @@ export default function BlogPage() {
               </div>
             </div>
           </Link>
-        </div>
+        </div>}
 
         {/* Articles grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">

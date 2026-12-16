@@ -1,6 +1,8 @@
+"use client";
 import Link from "next/link";
 import { Play, Clock, Eye } from "lucide-react";
-import type { VirtualTour } from "@/lib/data";
+import { motion, useReducedMotion } from "framer-motion";
+import type { VirtualTour } from "@/lib/types";
 
 interface Props {
   tour: VirtualTour;
@@ -8,12 +10,18 @@ interface Props {
 }
 
 export default function TourCard({ tour, size = "default" }: Props) {
-  const h = size === "large" ? "h-full min-h-[380px]" : "h-[220px]";
+  const h              = size === "large" ? "h-full min-h-[380px]" : "h-[220px]";
+  const prefersReduced = useReducedMotion();
 
   return (
     <Link href={`/360/visites/${tour.id}`} className="block group h-full">
-      <article className={`relative ${h} rounded-2xl overflow-hidden`} style={{ boxShadow: "0 4px 20px rgba(25,18,8,.18)" }}>
-
+      <motion.article
+        className={`relative ${h} rounded-2xl overflow-hidden`}
+        style={{ boxShadow: "0 4px 20px rgba(25,18,8,.18)" }}
+        whileHover={prefersReduced ? {} : { scale: 1.025, boxShadow: "0 12px 40px rgba(25,18,8,.28)" }}
+        whileTap={prefersReduced ? {} : { scale: 0.98 }}
+        transition={{ type: "spring", damping: 20, stiffness: 200 }}
+      >
         {/* Image */}
         <img
           src={tour.thumbnail}
@@ -36,12 +44,15 @@ export default function TourCard({ tour, size = "default" }: Props) {
 
         {/* Center play button */}
         <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-300">
-          <div
+          <motion.div
             className="w-14 h-14 rounded-full flex items-center justify-center border-2"
             style={{ background: "rgba(201,162,39,.85)", backdropFilter: "blur(8px)", borderColor: "rgba(201,162,39,.5)" }}
+            whileHover={{ scale: 1.15 }}
+            whileTap={{ scale: 0.9 }}
+            transition={{ type: "spring", damping: 15, stiffness: 300 }}
           >
             <Play size={20} className="fill-current ml-1" style={{ color: "#1C0505" }} />
-          </div>
+          </motion.div>
         </div>
 
         {/* Bottom info */}
@@ -63,12 +74,15 @@ export default function TourCard({ tour, size = "default" }: Props) {
           </div>
         </div>
 
-        {/* Hover accent */}
-        <div
-          className="absolute bottom-0 left-0 right-0 h-[3px] scale-x-0 group-hover:scale-x-100 transition-transform duration-500 origin-left"
+        {/* Hover accent bar */}
+        <motion.div
+          className="absolute bottom-0 left-0 right-0 h-[3px] origin-left"
           style={{ background: "linear-gradient(90deg, #9B2419, #C49A3C)" }}
+          initial={{ scaleX: 0 }}
+          whileHover={{ scaleX: 1 }}
+          transition={{ duration: 0.4, ease: "easeOut" }}
         />
-      </article>
+      </motion.article>
     </Link>
   );
 }

@@ -1,4 +1,4 @@
-import { virtualTours } from "@/lib/data";
+import { getTours } from "@/lib/server/repo";
 import TourCard from "@/components/ui/TourCard";
 import { Camera, Play } from "lucide-react";
 import type { Metadata } from "next";
@@ -9,6 +9,7 @@ export const metadata: Metadata = {
 };
 
 export default function VisitesPage() {
+  const virtualTours = getTours();
   const totalViews = virtualTours.reduce((sum, t) => sum + t.viewCount, 0);
   const photos = virtualTours.filter((t) => t.type === "360_photo");
   const videos = virtualTours.filter((t) => t.type === "360_video");

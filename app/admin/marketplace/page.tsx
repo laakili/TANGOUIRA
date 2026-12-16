@@ -1,278 +1,218 @@
 "use client";
-import { useState } from "react";
-import { products } from "@/lib/data";
-import { Search, Plus, Star, ShoppingBag, Package, Truck, TrendingUp, MoreVertical, Edit2, Trash2, Eye } from "lucide-react";
+import { useMemo, useState } from "react";
+import { Package, ShoppingCart, Users, Eye, Truck, CheckCircle, XCircle, BadgeCheck } from "lucide-react";
+import CrudPage, { Thumb } from "@/components/admin/CrudPage";
+import { useAdminCollection, fmtMAD, fmtDate, fmtNum } from "@/lib/client/api";
+import {
+  PageHeader, StatGrid, Badge, Modal, Button, ExportButton, SearchBox, Select, Loading, Empty, Pager, usePager, Field, inputCls, card, cardShadow,
+} from "@/components/admin/ui";
+import type { Product, Order, OrderStatus, Artisan } from "@/lib/types";
 
-const TABS   = ["Produits", "Commandes", "Artisans"];
-const ORDERS = [
-  { id: "#4821", client: "Sophie Martin",   product: "Zellige 3 pièces",       total: "890 MAD",   status: "livré",     date: "15 Avr" },
-  { id: "#4820", client: "Jean-Paul L.",     product: "Tapis berbère 200×300",  total: "3 200 MAD", status: "expédié",   date: "14 Avr" },
-  { id: "#4819", client: "Maria García",     product: "Coffret huile d'argan",  total: "480 MAD",   status: "traitement",date: "14 Avr" },
-  { id: "#4818", client: "Yuki Tanaka",      product: "Tajine artisanal",       total: "650 MAD",   status: "livré",     date: "13 Avr" },
-  { id: "#4817", client: "Emma Wilson",      product: "Bijoux argent berbère",  total: "1 100 MAD", status: "annulé",    date: "12 Avr" },
-  { id: "#4816", client: "Karim B.",         product: "Babouches cuir",         total: "320 MAD",   status: "livré",     date: "11 Avr" },
-  { id: "#4815", client: "Léa Fontaine",     product: "Sachet d'épices",        total: "180 MAD",   status: "expédié",   date: "10 Avr" },
-];
+type Tab = "produits" | "commandes" | "artisans";
+type P = Product & { status?: string; sales?: number; [k: string]: unknown };
+type Ar = Artisan & { [k: string]: unknown };
+const CATS = ["Zellige & Poterie", "Textile & Mode", "Maroquinerie", "Épices & Cosmétiques", "Tapis & Textile", "Décoration & Métal", "Bois & Marqueterie"];
+const ORDER_STATUSES: OrderStatus[] = ["en attente", "en préparation", "expédiée", "livrée", "annulée"];
+const urlParam = (k: string) => (typeof window !== "undefined" ? new URLSearchParams(window.location.search).get(k) ?? "" : "");
 
-const ARTISANS = [
-  { name: "Fatima Bousaid", coop: "Coop. Zouina",   region: "Meknès",      products: 24, revenue: "22 400 MAD", rating: 4.9, status: "certifié" },
-  { name: "Karim Benali",   coop: "Artisan Seul",   region: "Fès",         products: 18, revenue: "15 680 MAD", rating: 4.7, status: "certifié" },
-  { name: "Zineb Alaoui",   coop: "Coop. Artisanes",region: "Marrakech",   products: 31, revenue: "28 900 MAD", rating: 4.8, status: "certifié" },
-  { name: "Hassan Ouazzani",coop: "Artisan Seul",   region: "Tétouan",     products: 12, revenue: "6 200 MAD",  rating: 4.3, status: "inactif" },
-  { name: "Nadia Chorfi",   coop: "Coop. Souss",   region: "Agadir",      products: 19, revenue: "11 400 MAD", rating: 4.6, status: "en révision" },
-];
-
-const stOrder: Record<string, { bg: string; color: string; label: string }> = {
-  livré:      { bg: "#E6F3F0", color: "#1E6B5A", label: "Livré" },
-  expédié:    { bg: "#EFF6FF", color: "#2563EB", label: "Expédié" },
-  traitement: { bg: "#FDF8EE", color: "#C49A3C", label: "En cours" },
-  annulé:     { bg: "#FEF1EF", color: "#9B2419", label: "Annulé" },
-};
-
-const stArtisan: Record<string, { bg: string; color: string }> = {
-  certifié:     { bg: "#E6F3F0", color: "#1E6B5A" },
-  inactif:      { bg: "#F4F4F2", color: "#8A7A6A" },
-  "en révision":{ bg: "#FDF8EE", color: "#C49A3C" },
-};
-
-export default function AdminMarketplace() {
-  const [tab, setTab]       = useState("Produits");
-  const [search, setSearch] = useState("");
-  const [menu, setMenu]     = useState<string | null>(null);
-
-  const filteredProducts = products.filter((p) =>
-    p.name.toLowerCase().includes(search.toLowerCase())
+function Produits() {
+  return (
+    <CrudPage<P> collection="products" title="Produits" singular="Produit" sortable
+      subtitle={(rows) => `${rows.length} produits · ${rows.filter((r) => r.stock <= 5).length} en stock faible`}
+      search={(r) => `${r.name} ${r.artisanName} ${r.cooperative} ${r.category} ${r.region}`}
+      filters={[
+        { label: "Catégorie", all: "Toutes catégories", options: CATS, get: (r) => r.category },
+        { label: "Stock", all: "Tous les stocks", options: ["En stock", "Stock faible (≤ 5)", "Rupture"], get: (r) => (r.stock === 0 ? "Rupture" : r.stock <= 5 ? "Stock faible (≤ 5)" : "En stock") },
+      ]}
+      stats={(rows) => [
+        { label: "Produits", value: rows.length, color: "#9B2419" },
+        { label: "Unités en stock", value: fmtNum(rows.reduce((s, r) => s + r.stock, 0)), color: "#1E6B5A" },
+        { label: "Ventes cumulées", value: fmtNum(rows.reduce((s, r) => s + (r.sales ?? 0), 0)), color: "#C49A3C" },
+        { label: "Stock faible", value: rows.filter((r) => r.stock <= 5).length, color: "#2563EB" },
+      ]}
+      publicHref={(r) => `/marketplace/produit/${r.id}`}
+      columns={[
+        { label: "Produit", render: (r) => <div className="flex items-center gap-3"><Thumb src={r.images?.[0]} alt={r.name} /><div className="min-w-0"><div className="font-semibold text-encre truncate max-w-[280px]">{r.name}</div><div className="text-xs text-pierre">{r.artisanName} · {r.region}</div></div></div> },
+        { label: "Catégorie", hide: "lg", render: (r) => <span className="text-xs">{r.category}</span> },
+        { label: "Prix", render: (r) => <span className="text-xs font-bold whitespace-nowrap">{fmtMAD(r.price)}</span> },
+        { label: "Stock", render: (r) => <span className={`text-xs font-bold ${r.stock === 0 ? "text-rouge" : r.stock <= 5 ? "text-or" : "text-vert"}`}>{r.stock}</span> },
+        { label: "Ventes", hide: "md", render: (r) => <span className="text-xs">{r.sales ?? 0}</span> },
+        { label: "Statut", hide: "md", render: (r) => <Badge value={r.status ?? "publié"} /> },
+      ]}
+      defaults={{ currency: "MAD", images: [], tags: [], rating: 0, reviewCount: 0, stock: 10, sales: 0, deliveryMorocco: "2-4 jours", deliveryEurope: "7-10 jours", status: "brouillon", category: CATS[0] } as Partial<P>}
+      fields={[
+        { name: "name", label: "Nom du produit", required: true, span: 2 },
+        { name: "nameAr", label: "Nom en arabe" },
+        { name: "category", label: "Catégorie", type: "select", options: CATS, required: true },
+        { name: "price", label: "Prix (MAD)", type: "number", min: 0, required: true },
+        { name: "stock", label: "Stock", type: "number", min: 0, required: true },
+        { name: "artisanId", label: "ID artisan", help: "a1 à a9 — voir l'onglet Artisans" },
+        { name: "artisanName", label: "Artisan", required: true },
+        { name: "cooperative", label: "Coopérative" },
+        { name: "region", label: "Région / ville", required: true },
+        { name: "images", label: "Photos", type: "images", required: true },
+        { name: "description", label: "Description", type: "textarea", required: true },
+        { name: "story", label: "Histoire de la pièce", type: "textarea" },
+        { name: "tags", label: "Étiquettes", type: "tags", span: 2 },
+        { name: "deliveryMorocco", label: "Livraison Maroc" },
+        { name: "deliveryEurope", label: "Livraison Europe" },
+        { name: "status", label: "Statut", type: "select", options: ["publié", "brouillon"], required: true },
+      ]}
+    />
   );
+}
+
+function Commandes() {
+  const { rows, loading, update } = useAdminCollection<Order>("orders", { order: "recent" });
+  const [q, setQ] = useState(() => urlParam("q"));
+  const [status, setStatus] = useState("Tous les statuts");
+  const [detail, setDetail] = useState<Order | null>(null);
+  const [tracking, setTracking] = useState("");
+
+  const filtered = useMemo(() => rows.filter((o) =>
+    (status === "Tous les statuts" || o.status === status) &&
+    (!q || `${o.ref} ${o.customerName} ${o.email} ${o.city} ${o.country}`.toLowerCase().includes(q.toLowerCase()))), [rows, q, status]);
+  const pager = usePager(filtered, 15);
+  const valid = rows.filter((o) => o.status !== "annulée");
+
+  const advance = async (o: Order, s: OrderStatus, extra: Partial<Order> = {}) => {
+    const row = await update(o.id, { status: s, ...extra }, `Commande ${o.ref} : ${s}`);
+    if (detail?.id === o.id) setDetail(row);
+  };
 
   return (
     <div className="p-6 space-y-5">
-
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-bold text-encre" style={{ fontFamily: "var(--font-display)" }}>Marketplace</h1>
-          <p className="text-pierre text-sm mt-0.5">Gestion des produits, commandes et artisans</p>
+      <PageHeader title="Commandes" subtitle={`${fmtNum(rows.length)} commandes marketplace`}><ExportButton collection="orders" /></PageHeader>
+      {!loading && <StatGrid items={[
+        { label: "Commandes", value: fmtNum(valid.length), color: "#9B2419" },
+        { label: "À traiter", value: rows.filter((o) => o.status === "en attente" || o.status === "en préparation").length, color: "#C49A3C" },
+        { label: "En transit", value: rows.filter((o) => o.status === "expédiée").length, color: "#2563EB" },
+        { label: "Panier moyen", value: fmtMAD(valid.reduce((s, o) => s + o.total, 0) / Math.max(1, valid.length)), color: "#1E6B5A" },
+      ]} />}
+      <div className={`${card} overflow-hidden`} style={cardShadow}>
+        <div className="p-4 border-b border-pierre-100 flex flex-col sm:flex-row gap-3">
+          <SearchBox value={q} onChange={(v) => { setQ(v); pager.setPage(1); }} placeholder="Référence, client, ville…" />
+          <Select label="Statut" value={status} onChange={(v) => { setStatus(v); pager.setPage(1); }} options={["Tous les statuts", ...ORDER_STATUSES]} />
         </div>
-        <button className="btn btn-rouge text-xs py-2 px-4">
-          <Plus size={13} /> Ajouter un produit
-        </button>
+        {loading ? <Loading /> : filtered.length === 0 ? <Empty /> : (
+          <>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead><tr style={{ borderBottom: "1px solid #E2D4C4", background: "#FAF8F4" }}>
+                  {["Réf.", "Client", "Articles", "Date", "Total", "Statut", ""].map((h, i) => <th key={i} className={`px-4 py-3 text-left text-xs font-bold text-pierre uppercase tracking-wide ${i === 2 ? "hidden md:table-cell" : i === 3 ? "hidden lg:table-cell" : ""}`}>{h}</th>)}
+                </tr></thead>
+                <tbody className="divide-y divide-pierre-100">
+                  {pager.slice.map((o) => (
+                    <tr key={o.id} className="hover:bg-[#FAF8F4]">
+                      <td className="px-4 py-3 text-xs font-bold text-pierre">{o.ref}</td>
+                      <td className="px-4 py-3"><div className="font-semibold text-encre">{o.customerName}</div><div className="text-xs text-pierre">{o.city}, {o.country}</div></td>
+                      <td className="px-4 py-3 hidden md:table-cell text-xs text-brun-700 max-w-[240px] truncate">{o.items.map((i) => `${i.quantity}× ${i.name}`).join(", ")}</td>
+                      <td className="px-4 py-3 hidden lg:table-cell text-xs">{fmtDate(o.createdAt)}</td>
+                      <td className="px-4 py-3 font-bold whitespace-nowrap">{fmtMAD(o.total)}</td>
+                      <td className="px-4 py-3"><Badge value={o.status} /></td>
+                      <td className="px-4 py-3">
+                        <div className="flex justify-end gap-1">
+                          {(o.status === "en attente") && <button onClick={() => advance(o, "en préparation")} className="p-1.5 rounded-lg text-vert hover:bg-[#E6F3F0]" title="Valider"><CheckCircle size={14} /></button>}
+                          {o.status === "en préparation" && <button onClick={() => { setDetail(o); setTracking(o.trackingNumber ?? ""); }} className="p-1.5 rounded-lg text-[#2563EB] hover:bg-[#EFF6FF]" title="Expédier"><Truck size={14} /></button>}
+                          {o.status === "expédiée" && <button onClick={() => advance(o, "livrée")} className="p-1.5 rounded-lg text-vert hover:bg-[#E6F3F0]" title="Marquer livrée"><Package size={14} /></button>}
+                          {(o.status === "en attente" || o.status === "en préparation") && <button onClick={() => advance(o, "annulée")} className="p-1.5 rounded-lg text-rouge hover:bg-[#FEF1EF]" title="Annuler"><XCircle size={14} /></button>}
+                          <button onClick={() => { setDetail(o); setTracking(o.trackingNumber ?? ""); }} className="p-1.5 rounded-lg text-pierre hover:bg-pierre-100" title="Détails"><Eye size={14} /></button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <Pager {...pager} unit="commandes" />
+          </>
+        )}
       </div>
 
-      {/* Stats */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        {[
-          { icon: ShoppingBag, label: "Produits actifs",  value: products.length + "+", color: "#9B2419", bg: "#FEF1EF" },
-          { icon: Package,     label: "Commandes (mois)", value: "247",                  color: "#1E6B5A", bg: "#E6F3F0" },
-          { icon: Truck,       label: "Livraisons",       value: "198",                  color: "#2563EB", bg: "#EFF6FF" },
-          { icon: TrendingUp,  label: "CA mensuel",       value: "188k MAD",             color: "#C49A3C", bg: "#FDF8EE" },
-        ].map(({ icon: Icon, label, value, color, bg }) => (
-          <div key={label} className="bg-white rounded-xl px-4 py-3 border border-pierre-200/60 flex items-center gap-3" style={{ boxShadow: "0 1px 4px rgba(25,18,8,.05)" }}>
-            <div className="w-9 h-9 rounded-lg flex items-center justify-center flex-shrink-0" style={{ background: bg }}>
-              <Icon size={16} style={{ color }} />
+      <Modal open={!!detail} onClose={() => setDetail(null)} wide title={detail ? `Commande ${detail.ref}` : ""}
+        footer={detail && <>
+          <Button variant="outline" onClick={() => setDetail(null)}>Fermer</Button>
+          {detail.status === "en préparation" && <Button variant="primary" onClick={() => advance(detail, "expédiée", { trackingNumber: tracking || `MA${Date.now().toString().slice(-9)}MA` })}><Truck size={13} /> Expédier</Button>}
+        </>}>
+        {detail && (
+          <div className="space-y-5 text-sm">
+            <div className="flex items-center justify-between"><Badge value={detail.status} /><span className="text-xs text-pierre">Passée le {fmtDate(detail.createdAt, true)} · {detail.paymentMethod}</span></div>
+            <div className="grid sm:grid-cols-2 gap-4">
+              <div><div className="text-[11px] font-bold uppercase text-pierre">Client</div><div className="font-semibold">{detail.customerName}</div><div className="text-pierre">{detail.email}</div></div>
+              <div><div className="text-[11px] font-bold uppercase text-pierre">Livraison</div><div>{detail.address}</div><div>{detail.city}, {detail.country}</div></div>
             </div>
-            <div>
-              <div className="font-black text-encre text-lg leading-none">{value}</div>
-              <div className="text-pierre text-xs mt-0.5">{label}</div>
+            <div className="divide-y divide-pierre-100 border border-pierre-100 rounded-xl">
+              {detail.items.map((l, i) => (
+                <div key={i} className="flex items-center gap-3 p-3">
+                  <Thumb src={l.image} alt={l.name} />
+                  <div className="flex-1 min-w-0"><div className="font-medium truncate">{l.name}</div><div className="text-xs text-pierre">{l.quantity} × {fmtMAD(l.price)}</div></div>
+                  <div className="font-bold">{fmtMAD(l.price * l.quantity)}</div>
+                </div>
+              ))}
+              <div className="p-3 text-right space-y-0.5">
+                <div className="text-xs text-pierre">Sous-total {fmtMAD(detail.subtotal)} · Livraison {detail.shipping ? fmtMAD(detail.shipping) : "offerte"}</div>
+                <div className="font-black text-encre">Total {fmtMAD(detail.total)}</div>
+              </div>
             </div>
+            {(detail.status === "en préparation" || detail.trackingNumber) && (
+              <Field label="Numéro de suivi">
+                <input className={inputCls} value={tracking} onChange={(e) => setTracking(e.target.value)} placeholder="Généré automatiquement si vide" disabled={detail.status !== "en préparation"} />
+              </Field>
+            )}
+            <Field label="Changer le statut">
+              <select className={inputCls} value={detail.status} onChange={(e) => advance(detail, e.target.value as OrderStatus)}>{ORDER_STATUSES.map((s) => <option key={s}>{s}</option>)}</select>
+            </Field>
           </div>
-        ))}
-      </div>
+        )}
+      </Modal>
+    </div>
+  );
+}
 
-      {/* Tabs + Search */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3">
-        <div className="flex gap-1 p-1 rounded-xl bg-pierre-100 border border-pierre-200">
-          {TABS.map((t) => (
-            <button
-              key={t}
-              onClick={() => setTab(t)}
-              className={`px-4 py-2 rounded-lg text-sm font-semibold transition-all ${
-                tab === t ? "bg-white text-encre shadow-sm" : "text-pierre hover:text-encre"
-              }`}
-            >
-              {t}
-            </button>
+function Artisans() {
+  return (
+    <CrudPage<Ar> collection="artisans" title="Artisans & coopératives" singular="Artisan" sortable
+      subtitle={(rows) => `${rows.length} artisans · ${rows.filter((r) => r.verified).length} vérifiés`}
+      search={(r) => `${r.name} ${r.cooperative} ${r.region} ${r.craft}`}
+      columns={[
+        { label: "Artisan", render: (r) => <div><div className="font-semibold text-encre flex items-center gap-1">{r.name}{r.verified && <BadgeCheck size={13} className="text-vert" />}</div><div className="text-xs text-pierre">{r.cooperative}</div></div> },
+        { label: "Métier", render: (r) => <span className="text-xs">{r.craft}</span> },
+        { label: "Région", hide: "md", render: (r) => <span className="text-xs">{r.region}</span> },
+        { label: "Depuis", hide: "lg", render: (r) => <span className="text-xs">{r.since}</span> },
+      ]}
+      extraActions={(r, { update }) => (
+        <button onClick={() => update(r.id, { verified: !r.verified }, r.verified ? "Vérification retirée" : "Artisan vérifié")} className="p-1.5 rounded-lg hover:bg-pierre-100" title={r.verified ? "Retirer la vérification" : "Vérifier"}>
+          <BadgeCheck size={13} className={r.verified ? "text-vert" : "text-pierre"} />
+        </button>
+      )}
+      defaults={{ verified: false, since: new Date().getFullYear() } as Partial<Ar>}
+      fields={[
+        { name: "name", label: "Nom", required: true },
+        { name: "cooperative", label: "Coopérative / atelier", required: true },
+        { name: "craft", label: "Métier", required: true },
+        { name: "region", label: "Région", required: true },
+        { name: "since", label: "Actif depuis", type: "number", min: 1950, max: 2030 },
+        { name: "verified", label: "Vérifié", type: "checkbox" },
+        { name: "bio", label: "Présentation", type: "textarea" },
+      ]}
+    />
+  );
+}
+
+export default function AdminMarketplace() {
+  const [tab, setTab] = useState<Tab>(() => (urlParam("tab") as Tab) || "produits");
+  return (
+    <div>
+      <div className="px-6 pt-6">
+        <div className="flex gap-1 p-1 bg-white rounded-xl border border-pierre-200/60 w-fit">
+          {([["produits", "Produits", Package], ["commandes", "Commandes", ShoppingCart], ["artisans", "Artisans", Users]] as const).map(([k, l, Icon]) => (
+            <button key={k} onClick={() => setTab(k)} className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-colors ${tab === k ? "bg-rouge text-white" : "text-pierre hover:text-encre"}`}><Icon size={13} /> {l}</button>
           ))}
         </div>
-
-        <div className="flex items-center gap-2 flex-1 px-3 py-2 rounded-xl sm:ml-auto" style={{ background: "#F2F0EC", border: "1px solid #DDD0BC" }}>
-          <Search size={14} className="text-pierre flex-shrink-0" />
-          <input
-            type="text"
-            placeholder={`Rechercher ${tab.toLowerCase()}...`}
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="bg-transparent text-sm text-brun-700 outline-none placeholder-pierre w-full"
-          />
-        </div>
       </div>
-
-      {/* Content */}
-      <div className="bg-white rounded-2xl border border-pierre-200/60 overflow-hidden" style={{ boxShadow: "0 2px 8px rgba(25,18,8,.06)" }}>
-
-        {/* ── Products tab ── */}
-        {tab === "Produits" && (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr style={{ borderBottom: "1px solid #E2D4C4", background: "#FAF8F4" }}>
-                  <th className="px-4 py-3 text-left text-xs font-bold text-pierre uppercase tracking-wide">Produit</th>
-                  <th className="px-4 py-3 text-left text-xs font-bold text-pierre uppercase tracking-wide hidden md:table-cell">Artisan</th>
-                  <th className="px-4 py-3 text-left text-xs font-bold text-pierre uppercase tracking-wide">Prix</th>
-                  <th className="px-4 py-3 text-left text-xs font-bold text-pierre uppercase tracking-wide hidden sm:table-cell">Stock</th>
-                  <th className="px-4 py-3 text-left text-xs font-bold text-pierre uppercase tracking-wide hidden lg:table-cell">Note</th>
-                  <th className="px-4 py-3 text-left text-xs font-bold text-pierre uppercase tracking-wide">Statut</th>
-                  <th className="px-4 py-3" />
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-pierre-100">
-                {filteredProducts.map((p) => (
-                  <tr key={p.id} className="hover:bg-pierre-50 transition-colors">
-                    <td className="px-4 py-3">
-                      <div className="flex items-center gap-3">
-                        <img src={p.images[0]} alt={p.name} className="w-12 h-10 object-cover rounded-lg flex-shrink-0" />
-                        <div>
-                          <div className="font-semibold text-encre line-clamp-1">{p.name}</div>
-                          <div className="text-xs text-pierre">{p.category}</div>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="px-4 py-3 text-xs text-pierre hidden md:table-cell">
-                      <div>{p.artisanName}</div>
-                      <div className="text-pierre-400">{p.region}</div>
-                    </td>
-                    <td className="px-4 py-3 font-bold text-encre">{p.price} MAD</td>
-                    <td className="px-4 py-3 hidden sm:table-cell">
-                      <span className={`font-semibold text-sm ${p.stock <= 5 ? "text-rouge" : "text-encre"}`}>
-                        {p.stock}
-                        {p.stock <= 5 && <span className="text-[10px] ml-1 text-rouge">critique</span>}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 hidden lg:table-cell">
-                      <div className="flex items-center gap-1">
-                        <Star size={11} className="text-or fill-current" />
-                        <span className="font-semibold text-encre text-sm">{p.rating}</span>
-                        <span className="text-pierre text-xs">({p.reviewCount})</span>
-                      </div>
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className="text-xs font-bold px-2.5 py-1 rounded-full" style={{ background: "#E6F3F0", color: "#1E6B5A" }}>
-                        En vente
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 text-right relative">
-                      <button onClick={() => setMenu(menu === p.id ? null : p.id)} className="p-1.5 rounded-lg text-pierre hover:text-encre hover:bg-pierre-100 transition-colors">
-                        <MoreVertical size={15} />
-                      </button>
-                      {menu === p.id && (
-                        <div className="absolute right-4 top-10 w-36 bg-white rounded-xl shadow-lg border border-pierre-200 py-1.5 z-10" onMouseLeave={() => setMenu(null)}>
-                          <button className="flex items-center gap-2 w-full px-4 py-2 text-sm text-brun-700 hover:bg-pierre-100 transition-colors"><Edit2 size={12} /> Modifier</button>
-                          <button className="flex items-center gap-2 w-full px-4 py-2 text-sm text-brun-700 hover:bg-pierre-100 transition-colors"><Eye size={12} /> Voir</button>
-                          <div className="my-1 border-t border-pierre-100" />
-                          <button className="flex items-center gap-2 w-full px-4 py-2 text-sm text-rouge hover:bg-rouge/8 transition-colors"><Trash2 size={12} /> Supprimer</button>
-                        </div>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-
-        {/* ── Orders tab ── */}
-        {tab === "Commandes" && (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr style={{ borderBottom: "1px solid #E2D4C4", background: "#FAF8F4" }}>
-                  {["Ref.", "Client", "Produit", "Total", "Statut", "Date", ""].map((h) => (
-                    <th key={h} className="px-4 py-3 text-left text-xs font-bold text-pierre uppercase tracking-wide">{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-pierre-100">
-                {ORDERS.map((o) => {
-                  const st = stOrder[o.status] || stOrder.traitement;
-                  return (
-                    <tr key={o.id} className="hover:bg-pierre-50 transition-colors">
-                      <td className="px-4 py-3 font-bold text-encre text-xs">{o.id}</td>
-                      <td className="px-4 py-3 font-semibold text-encre">{o.client}</td>
-                      <td className="px-4 py-3 text-pierre">{o.product}</td>
-                      <td className="px-4 py-3 font-bold text-encre">{o.total}</td>
-                      <td className="px-4 py-3">
-                        <span className="text-xs font-bold px-2.5 py-1 rounded-full" style={{ background: st.bg, color: st.color }}>{st.label}</span>
-                      </td>
-                      <td className="px-4 py-3 text-pierre text-xs">{o.date}</td>
-                      <td className="px-4 py-3 text-right">
-                        <button className="text-xs text-rouge font-medium hover:underline">Détails</button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-
-        {/* ── Artisans tab ── */}
-        {tab === "Artisans" && (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr style={{ borderBottom: "1px solid #E2D4C4", background: "#FAF8F4" }}>
-                  {["Artisan", "Région", "Produits", "Revenu", "Note", "Statut", ""].map((h) => (
-                    <th key={h} className="px-4 py-3 text-left text-xs font-bold text-pierre uppercase tracking-wide">{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-pierre-100">
-                {ARTISANS.map((a) => {
-                  const st = stArtisan[a.status] || stArtisan.certifié;
-                  return (
-                    <tr key={a.name} className="hover:bg-pierre-50 transition-colors">
-                      <td className="px-4 py-3">
-                        <div className="flex items-center gap-3">
-                          <div className="w-8 h-8 rounded-full bg-or flex items-center justify-center text-encre text-xs font-bold flex-shrink-0">
-                            {a.name.charAt(0)}
-                          </div>
-                          <div>
-                            <div className="font-semibold text-encre">{a.name}</div>
-                            <div className="text-xs text-pierre">{a.coop}</div>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-4 py-3 text-pierre text-xs">{a.region}</td>
-                      <td className="px-4 py-3 font-bold text-encre">{a.products}</td>
-                      <td className="px-4 py-3 font-semibold text-vert text-sm">{a.revenue}</td>
-                      <td className="px-4 py-3">
-                        <div className="flex items-center gap-1">
-                          <Star size={11} className="text-or fill-current" />
-                          <span className="font-semibold text-encre">{a.rating}</span>
-                        </div>
-                      </td>
-                      <td className="px-4 py-3">
-                        <span className="text-xs font-bold px-2.5 py-1 rounded-full capitalize" style={{ background: st.bg, color: st.color }}>{a.status}</span>
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        <button className="text-xs text-rouge font-medium hover:underline">Voir</button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-
-        <div className="flex items-center justify-between px-5 py-3 border-t border-pierre-100">
-          <span className="text-xs text-pierre">Affichage de {tab === "Produits" ? filteredProducts.length : tab === "Commandes" ? ORDERS.length : ARTISANS.length} éléments</span>
-          <div className="flex gap-1">
-            {["←", "1", "2", "→"].map((p, i) => (
-              <button key={i} className={`w-7 h-7 rounded-lg text-xs font-medium ${p === "1" ? "bg-rouge text-white" : "text-pierre hover:bg-pierre-100"}`}>{p}</button>
-            ))}
-          </div>
-        </div>
-      </div>
+      {tab === "produits" && <Produits />}
+      {tab === "commandes" && <Commandes />}
+      {tab === "artisans" && <Artisans />}
     </div>
   );
 }

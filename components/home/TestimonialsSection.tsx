@@ -1,15 +1,18 @@
 "use client";
 import { useState } from "react";
 import { Star, ChevronLeft, ChevronRight, Quote } from "lucide-react";
-import { testimonials } from "@/lib/data";
+import type { Testimonial } from "@/lib/types";
 import { IconCircleButton } from "@/components/ui/buttons";
 
 const GOLD = "#C9A227";
 const WINE = "#1C0505";
 
-export default function TestimonialsSection() {
+export default function TestimonialsSection({ testimonials }: { testimonials: Testimonial[] }) {
   const [active, setActive] = useState(0);
   const t = testimonials[active];
+
+  // Aucun témoignage publié (site neuf) : la section ne s'affiche pas.
+  if (!t) return null;
 
   return (
     <section className="py-20" style={{ background: `linear-gradient(180deg, ${WINE} 0%, #2A0808 100%)` }}>

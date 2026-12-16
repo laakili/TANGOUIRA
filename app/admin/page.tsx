@@ -1,73 +1,87 @@
 "use client";
-import { destinations, virtualTours, products, itineraries } from "@/lib/data";
-import { TrendingUp, TrendingDown, Users, MapPin, ShoppingBag, Eye, Clock, CheckCircle, AlertCircle, XCircle, ArrowRight } from "lucide-react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
+import { TrendingUp, TrendingDown, Users, Eye, Clock, CheckCircle, AlertCircle, XCircle, ArrowRight, Calendar, ShoppingBag, Package } from "lucide-react";
+import { api, fmtMAD, fmtNum, fmtCompact, fmtDate, timeAgo } from "@/lib/client/api";
+import { getSession } from "@/lib/adminAuth";
+import { Badge, Loading } from "@/components/admin/ui";
 
-const KPI = [
-  { label: "Utilisateurs",    value: "15 842",  change: +12.4, icon: Users,       color: "#9B2419", bg: "#FEF1EF" },
-  { label: "Revenus (MAD)",   value: "2 418 300", change: +8.7, icon: TrendingUp,  color: "#C49A3C", bg: "#FDF8EE" },
-  { label: "Destinations",    value: String(destinations.length), change: 0,   icon: MapPin,       color: "#1E6B5A", bg: "#E6F3F0" },
-  { label: "Visites 360°",    value: `${(virtualTours.reduce((s,t)=>s+t.viewCount,0)/1000).toFixed(1)}k`, change: +31.2, icon: Eye, color: "#2563EB", bg: "#EFF6FF" },
-];
+type Period = "7j" | "30j" | "90j" | "1an";
+type Kpi = { value: number; change: number | null };
+interface Stats {
+  kpis: Record<"revenue" | "reservations" | "orders" | "newUsers" | "visits" | "tours360", Kpi>;
+  series: { label: string; revenue: number; reservations: number; orders: number }[];
+  activity: { text: string; at: string; tone: string; href: string }[];
+  recentUsers: { id: string; name: string; email: string; role: string; status: string; createdAt: string; country: string }[];
+  recentOrders: { id: string; ref: string; customerName: string; items: { name: string }[]; total: number; status: string }[];
+  upcoming: { id: string; ref: string; customerName: string; itemName: string; startDate: string; guests: number; type: string }[];
+  pending: { reservations: number; orders: number; reviews: number; messages: number; lowStock: { id: string; name: string; stock: number }[] };
+  totals: { users: number; tourViews: number; avgRating: number; subscribers: number };
+}
 
-const ACTIVITY = [
-  { icon: "👤", text: "Nouveau compte artisan — Fatima Bousaid (Meknès)",     time: "il y a 4 min",   type: "info" },
-  { icon: "🛍️", text: "Commande #4821 confirmée — Zellige 3 pièces, 890 MAD",  time: "il y a 12 min",  type: "success" },
-  { icon: "📍", text: "Destination 'Aïn Diab' soumise pour validation",         time: "il y a 28 min",  type: "warning" },
-  { icon: "🔒", text: "Tentative de connexion suspecte — IP 185.22.x.x",       time: "il y a 1h",      type: "danger" },
-  { icon: "⭐", text: "Nouvel avis 5★ — Itinéraire Fès & Meknès 7 jours",      time: "il y a 2h",      type: "success" },
-  { icon: "📦", text: "Stock critique — Tajine artisanal (2 restants)",         time: "il y a 3h",      type: "warning" },
-];
-
-const RECENT_USERS = [
-  { name: "Karim Benali",   email: "k.benali@gmail.com",  role: "Artisan",    status: "actif",   date: "15 Avr 2026" },
-  { name: "Sophie Martin",  email: "s.martin@yahoo.fr",   role: "Voyageur",   status: "actif",   date: "14 Avr 2026" },
-  { name: "Omar Tazi",      email: "o.tazi@outlook.com",  role: "Partenaire", status: "pending", date: "13 Avr 2026" },
-  { name: "Lena Dubois",    email: "l.dubois@gmail.com",  role: "Voyageur",   status: "actif",   date: "12 Avr 2026" },
-  { name: "Ahmed Fadili",   email: "a.fadili@gmail.com",  role: "Admin",      status: "actif",   date: "11 Avr 2026" },
-];
-
-const RECENT_ORDERS = [
-  { id: "#4821", client: "Sophie Martin",  product: "Zellige 3 pièces",      total: "890 MAD",   status: "livré" },
-  { id: "#4820", client: "Jean-Paul L.",   product: "Tapis berbère 200×300",  total: "3 200 MAD", status: "expédié" },
-  { id: "#4819", client: "Maria García",   product: "Coffret huile d'argan",  total: "480 MAD",   status: "traitement" },
-  { id: "#4818", client: "Yuki Tanaka",    product: "Tajine artisanal",       total: "650 MAD",   status: "livré" },
-  { id: "#4817", client: "Emma Wilson",    product: "Bijoux argent berbère",  total: "1 100 MAD", status: "annulé" },
-];
-
-const BARS = [42, 58, 51, 75, 68, 84, 72, 91, 85, 96, 78, 88];
-
-const statusStyle: Record<string, { bg: string; color: string; label: string }> = {
-  livré:      { bg: "#E6F3F0", color: "#1E6B5A", label: "Livré" },
-  expédié:    { bg: "#EFF6FF", color: "#2563EB", label: "Expédié" },
-  traitement: { bg: "#FDF8EE", color: "#C49A3C", label: "En cours" },
-  annulé:     { bg: "#FEF1EF", color: "#9B2419", label: "Annulé" },
-  actif:      { bg: "#E6F3F0", color: "#1E6B5A", label: "Actif" },
-  pending:    { bg: "#FDF8EE", color: "#C49A3C", label: "En attente" },
-};
-
-const roleStyle: Record<string, string> = {
-  Admin: "#9B2419", Artisan: "#C49A3C", Partenaire: "#1E6B5A", Voyageur: "#2563EB",
-};
+const PERIOD_LABEL: Record<Period, string> = { "7j": "7 derniers jours", "30j": "30 derniers jours", "90j": "90 derniers jours", "1an": "12 derniers mois" };
+const ROLE_COLOR: Record<string, string> = { super_admin: "#9B2419", admin: "#9B2419", moderator: "#9B2419", artisan: "#C49A3C", partenaire: "#1E6B5A", voyageur: "#2563EB" };
 
 export default function AdminDashboard() {
+  const [period, setPeriod] = useState<Period>("30j");
+  const [s, setS] = useState<Stats | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const firstName = getSession()?.name.split(" ")[0] ?? "";
+
+  useEffect(() => {
+    let alive = true;
+    api<Stats>(`/api/admin/stats?period=${period}`).then((d) => alive && setS(d)).catch((e) => alive && setErr(e.message));
+    return () => { alive = false; };
+  }, [period]);
+
+  if (err) return <div className="p-6 text-rouge text-sm">{err}</div>;
+  if (!s) return <Loading />;
+
+  const max = Math.max(1, ...s.series.map((p) => p.revenue));
+  const total = s.series.reduce((a, p) => a + p.revenue, 0);
+  const best = s.series.reduce((a, p) => (p.revenue > a.revenue ? p : a), s.series[0]);
+
+  const KPI = [
+    { label: "Revenus", value: fmtMAD(s.kpis.revenue.value), change: s.kpis.revenue.change, icon: TrendingUp, color: "#C49A3C", bg: "#FDF8EE" },
+    { label: "Réservations", value: fmtNum(s.kpis.reservations.value), change: s.kpis.reservations.change, icon: Calendar, color: "#9B2419", bg: "#FEF1EF" },
+    { label: "Commandes", value: fmtNum(s.kpis.orders.value), change: s.kpis.orders.change, icon: ShoppingBag, color: "#1E6B5A", bg: "#E6F3F0" },
+    { label: "Visites du site", value: fmtCompact(s.kpis.visits.value), change: s.kpis.visits.change, icon: Eye, color: "#2563EB", bg: "#EFF6FF" },
+  ];
+
   return (
     <div className="p-6 space-y-6">
-
-      {/* ── Page header ── */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold text-encre" style={{ fontFamily: "var(--font-display)" }}>
-            Tableau de bord
-          </h1>
-          <p className="text-pierre text-sm mt-0.5">Mardi 15 avril 2026 — Bienvenue, Malika</p>
+          <h1 className="text-xl font-bold text-encre" style={{ fontFamily: "var(--font-display)" }}>Tableau de bord</h1>
+          <p className="text-pierre text-sm mt-0.5 first-letter:uppercase">
+            {new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}{firstName && ` — Bienvenue, ${firstName}`}
+          </p>
         </div>
-        <Link href="/admin/analytics" className="btn btn-rouge text-xs py-2 px-4">
-          Voir les analytiques <ArrowRight size={13} />
-        </Link>
+        <div className="flex items-center gap-2">
+          {(["7j", "30j", "90j", "1an"] as Period[]).map((p) => (
+            <button key={p} onClick={() => setPeriod(p)} className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${period === p ? "bg-rouge text-white" : "text-pierre hover:bg-pierre-100 border border-pierre-200 bg-white"}`}>{p}</button>
+          ))}
+          <Link href="/admin/analytics" className="btn btn-rouge text-xs py-2 px-4 hidden md:inline-flex">Analytiques <ArrowRight size={13} /></Link>
+        </div>
       </div>
 
-      {/* ── KPI cards ── */}
+      {/* À traiter */}
+      {(s.pending.reservations + s.pending.reviews + s.pending.messages + s.pending.lowStock.length) > 0 && (
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          {[
+            { n: s.pending.reservations, l: "réservations à confirmer", h: "/admin/reservations?status=en%20attente", c: "#9B2419" },
+            { n: s.pending.orders, l: "commandes à préparer", h: "/admin/marketplace?tab=commandes", c: "#1E6B5A" },
+            { n: s.pending.reviews, l: "avis à modérer", h: "/admin/avis", c: "#C49A3C" },
+            { n: s.pending.messages, l: "messages non lus", h: "/admin/messages", c: "#2563EB" },
+          ].map(({ n, l, h, c }) => (
+            <Link key={l} href={h} className="flex items-center gap-3 px-4 py-3 rounded-xl bg-white border border-pierre-200/60 hover:border-or transition-colors">
+              <span className="text-2xl font-black" style={{ color: c }}>{n}</span>
+              <span className="text-xs text-brun-700 leading-tight">{l}</span>
+            </Link>
+          ))}
+        </div>
+      )}
+
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         {KPI.map(({ label, value, change, icon: Icon, color, bg }) => (
           <div key={label} className="bg-white rounded-2xl p-5 border border-pierre-200/60" style={{ boxShadow: "0 2px 8px rgba(25,18,8,.06)" }}>
@@ -80,98 +94,125 @@ export default function AdminDashboard() {
                 <Icon size={18} style={{ color }} />
               </div>
             </div>
-            {change !== 0 && (
-              <div className={`flex items-center gap-1 text-xs font-semibold ${change > 0 ? "text-vert" : "text-rouge"}`}>
-                {change > 0 ? <TrendingUp size={12} /> : <TrendingDown size={12} />}
-                {change > 0 ? "+" : ""}{change}% ce mois
+            {change === null ? <div className="text-xs text-pierre">Pas de période de comparaison</div> : (
+              <div className={`flex items-center gap-1 text-xs font-semibold ${change >= 0 ? "text-vert" : "text-rouge"}`}>
+                {change >= 0 ? <TrendingUp size={12} /> : <TrendingDown size={12} />}
+                {change > 0 ? "+" : ""}{change}% <span className="text-pierre font-normal">vs période précédente</span>
               </div>
             )}
           </div>
         ))}
       </div>
 
-      {/* ── Chart + Activity ── */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-
-        {/* Revenue chart */}
         <div className="lg:col-span-2 bg-white rounded-2xl p-5 border border-pierre-200/60" style={{ boxShadow: "0 2px 8px rgba(25,18,8,.06)" }}>
           <div className="flex items-center justify-between mb-5">
             <div>
-              <h3 className="font-bold text-encre text-sm">Revenus mensuels</h3>
-              <p className="text-pierre text-xs mt-0.5">12 derniers mois — en milliers MAD</p>
-            </div>
-            <div className="flex gap-1.5">
-              {["7j", "30j", "1an"].map((p, i) => (
-                <button
-                  key={p}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors ${i === 2 ? "bg-rouge text-white" : "text-pierre hover:bg-pierre-100"}`}
-                >
-                  {p}
-                </button>
-              ))}
+              <h3 className="font-bold text-encre text-sm">Revenus (réservations + marketplace)</h3>
+              <p className="text-pierre text-xs mt-0.5">{PERIOD_LABEL[period]} — en MAD</p>
             </div>
           </div>
-
-          {/* Bar chart */}
-          <div className="flex items-end gap-2 h-36">
-            {BARS.map((h, i) => {
-              const months = ["Mai","Jun","Jul","Aoû","Sep","Oct","Nov","Déc","Jan","Fév","Mar","Avr"];
-              return (
-                <div key={i} className="flex-1 flex flex-col items-center gap-1 group">
-                  <div
-                    className="w-full rounded-t-md transition-all group-hover:opacity-85 cursor-pointer"
-                    style={{
-                      height: `${h}%`,
-                      background: i === BARS.length - 1
-                        ? "linear-gradient(180deg,#9B2419,#C49A3C)"
-                        : "#E2D4C4",
-                    }}
-                  />
-                  <span className="text-[9px] text-pierre">{months[i]}</span>
+          <div className="flex items-end gap-[3px] h-40">
+            {s.series.map((p, i) => (
+              <div key={i} className="flex-1 flex flex-col items-center gap-1 group h-full justify-end relative">
+                <div className="absolute -top-1 left-1/2 -translate-x-1/2 -translate-y-full hidden group-hover:block bg-encre text-white text-[10px] px-2 py-1 rounded-md whitespace-nowrap z-10">
+                  {p.label} : {fmtMAD(p.revenue)} · {p.reservations} rés. · {p.orders} cmd.
                 </div>
-              );
-            })}
+                <div className="w-full rounded-t-md transition-all group-hover:opacity-80" style={{ height: `${Math.max(2, (p.revenue / max) * 100)}%`, background: i === s.series.length - 1 ? "linear-gradient(180deg,#9B2419,#C49A3C)" : "#E2D4C4" }} />
+                {(s.series.length <= 14 || i % Math.ceil(s.series.length / 10) === 0) && <span className="text-[9px] text-pierre">{p.label}</span>}
+              </div>
+            ))}
           </div>
-
-          <div className="flex items-center gap-4 mt-4 pt-4 border-t border-pierre-100">
-            <div>
-              <span className="text-xs text-pierre">Total annuel</span>
-              <div className="font-bold text-encre text-sm">2 418 300 MAD</div>
-            </div>
+          <div className="flex flex-wrap items-center gap-4 mt-4 pt-4 border-t border-pierre-100">
+            <div><span className="text-xs text-pierre">Total période</span><div className="font-bold text-encre text-sm">{fmtMAD(total)}</div></div>
             <div className="w-px h-8 bg-pierre-200" />
-            <div>
-              <span className="text-xs text-pierre">Meilleur mois</span>
-              <div className="font-bold text-vert text-sm">Avril — 288k MAD</div>
-            </div>
+            <div><span className="text-xs text-pierre">Meilleur point</span><div className="font-bold text-vert text-sm">{best.label} — {fmtMAD(best.revenue)}</div></div>
             <div className="w-px h-8 bg-pierre-200" />
-            <div>
-              <span className="text-xs text-pierre">Croissance</span>
-              <div className="font-bold text-vert text-sm flex items-center gap-1"><TrendingUp size={12} /> +8.7%</div>
+            <div><span className="text-xs text-pierre">Évolution</span>
+              {s.kpis.revenue.change === null ? <div className="font-bold text-sm text-pierre">—</div> : (
+                <div className={`font-bold text-sm flex items-center gap-1 ${s.kpis.revenue.change >= 0 ? "text-vert" : "text-rouge"}`}>{s.kpis.revenue.change >= 0 ? <TrendingUp size={12} /> : <TrendingDown size={12} />} {s.kpis.revenue.change > 0 ? "+" : ""}{s.kpis.revenue.change}%</div>
+              )}
             </div>
           </div>
         </div>
 
-        {/* Activity feed */}
         <div className="bg-white rounded-2xl p-5 border border-pierre-200/60" style={{ boxShadow: "0 2px 8px rgba(25,18,8,.06)" }}>
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="font-bold text-encre text-sm">Activité récente</h3>
-            <button className="text-xs text-rouge font-medium">Tout voir</button>
-          </div>
-          <div className="space-y-3">
-            {ACTIVITY.map((a, i) => (
-              <div key={i} className="flex items-start gap-3">
-                <span className="text-base flex-shrink-0 mt-0.5">{a.icon}</span>
-                <div className="flex-1 min-w-0">
-                  <p className="text-xs text-brun-700 leading-snug">{a.text}</p>
-                  <p className="text-[10px] text-pierre mt-0.5 flex items-center gap-1">
-                    <Clock size={9} /> {a.time}
-                  </p>
+          <h3 className="font-bold text-encre text-sm mb-4">Activité récente</h3>
+          <div className="space-y-3 max-h-[290px] overflow-y-auto pr-1">
+            {s.activity.map((a, i) => (
+              <Link key={i} href={a.href} className="flex items-start gap-3 group">
+                <div className="flex-shrink-0 mt-0.5">
+                  {a.tone === "success" && <CheckCircle size={13} className="text-vert" />}
+                  {a.tone === "warning" && <AlertCircle size={13} className="text-or" />}
+                  {a.tone === "danger" && <XCircle size={13} className="text-rouge" />}
+                  {a.tone === "info" && <div className="w-2 h-2 rounded-full mt-1 ml-0.5" style={{ background: "#2563EB" }} />}
                 </div>
-                <div className="flex-shrink-0">
-                  {a.type === "success" && <CheckCircle size={13} className="text-vert" />}
-                  {a.type === "warning" && <AlertCircle size={13} className="text-or" />}
-                  {a.type === "danger"  && <XCircle size={13} className="text-rouge" />}
-                  {a.type === "info"    && <div className="w-2 h-2 rounded-full bg-sky mt-0.5" />}
+                <div className="flex-1 min-w-0">
+                  <p className="text-xs text-brun-700 leading-snug group-hover:text-rouge">{a.text}</p>
+                  <p className="text-[10px] text-pierre mt-0.5 flex items-center gap-1"><Clock size={9} /> {timeAgo(a.at)}</p>
+                </div>
+              </Link>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <div className="bg-white rounded-2xl border border-pierre-200/60 overflow-hidden" style={{ boxShadow: "0 2px 8px rgba(25,18,8,.06)" }}>
+          <div className="flex items-center justify-between px-5 py-4 border-b border-pierre-100">
+            <h3 className="font-bold text-encre text-sm">Nouveaux inscrits</h3>
+            <Link href="/admin/users" className="text-xs text-rouge font-medium">Gérer →</Link>
+          </div>
+          <div className="divide-y divide-pierre-100">
+            {s.recentUsers.map((u) => (
+              <div key={u.id} className="flex items-center gap-3 px-5 py-3">
+                <div className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold text-white flex-shrink-0" style={{ background: ROLE_COLOR[u.role] ?? "#9B2419" }}>{u.name.charAt(0)}</div>
+                <div className="flex-1 min-w-0">
+                  <div className="text-sm font-semibold text-encre truncate">{u.name}</div>
+                  <div className="text-xs text-pierre truncate">{u.country} · {u.role}</div>
+                </div>
+                <span className="text-[10px] text-pierre whitespace-nowrap">{timeAgo(u.createdAt)}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="bg-white rounded-2xl border border-pierre-200/60 overflow-hidden" style={{ boxShadow: "0 2px 8px rgba(25,18,8,.06)" }}>
+          <div className="flex items-center justify-between px-5 py-4 border-b border-pierre-100">
+            <h3 className="font-bold text-encre text-sm">Commandes récentes</h3>
+            <Link href="/admin/marketplace?tab=commandes" className="text-xs text-rouge font-medium">Gérer →</Link>
+          </div>
+          <div className="divide-y divide-pierre-100">
+            {s.recentOrders.map((o) => (
+              <div key={o.id} className="flex items-center gap-3 px-5 py-3">
+                <div className="flex-1 min-w-0">
+                  <div className="text-sm font-semibold text-encre truncate">{o.customerName}</div>
+                  <div className="text-xs text-pierre truncate">{o.ref} · {o.items.map((i) => i.name).join(", ")}</div>
+                </div>
+                <div className="flex flex-col items-end gap-1">
+                  <div className="text-sm font-bold text-encre whitespace-nowrap">{fmtMAD(o.total)}</div>
+                  <Badge value={o.status} />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="bg-white rounded-2xl border border-pierre-200/60 overflow-hidden" style={{ boxShadow: "0 2px 8px rgba(25,18,8,.06)" }}>
+          <div className="flex items-center justify-between px-5 py-4 border-b border-pierre-100">
+            <h3 className="font-bold text-encre text-sm">Prochaines arrivées</h3>
+            <Link href="/admin/reservations" className="text-xs text-rouge font-medium">Planning →</Link>
+          </div>
+          <div className="divide-y divide-pierre-100">
+            {s.upcoming.map((r) => (
+              <div key={r.id} className="flex items-center gap-3 px-5 py-3">
+                <div className="w-11 text-center flex-shrink-0">
+                  <div className="text-[10px] uppercase text-pierre">{new Date(r.startDate).toLocaleDateString("fr-FR", { month: "short" })}</div>
+                  <div className="text-lg font-black text-rouge leading-none">{new Date(r.startDate).getDate()}</div>
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="text-sm font-semibold text-encre truncate">{r.customerName}</div>
+                  <div className="text-xs text-pierre truncate">{r.itemName} · {r.guests} pers.</div>
                 </div>
               </div>
             ))}
@@ -179,97 +220,36 @@ export default function AdminDashboard() {
         </div>
       </div>
 
-      {/* ── Recent Users + Orders ── */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-
-        {/* Recent Users */}
-        <div className="bg-white rounded-2xl border border-pierre-200/60 overflow-hidden" style={{ boxShadow: "0 2px 8px rgba(25,18,8,.06)" }}>
-          <div className="flex items-center justify-between px-5 py-4 border-b border-pierre-100">
-            <h3 className="font-bold text-encre text-sm">Nouveaux utilisateurs</h3>
-            <Link href="/admin/users" className="text-xs text-rouge font-medium">Gérer →</Link>
-          </div>
-          <div className="divide-y divide-pierre-100">
-            {RECENT_USERS.map((u) => {
-              const st = statusStyle[u.status] || statusStyle.actif;
-              return (
-                <div key={u.email} className="flex items-center gap-3 px-5 py-3 hover:bg-pierre-100/40 transition-colors">
-                  <div
-                    className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold text-white flex-shrink-0"
-                    style={{ background: roleStyle[u.role] || "#9B2419" }}
-                  >
-                    {u.name.charAt(0)}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="text-sm font-semibold text-encre truncate">{u.name}</div>
-                    <div className="text-xs text-pierre truncate">{u.email}</div>
-                  </div>
-                  <div className="flex flex-col items-end gap-1">
-                    <span
-                      className="text-[10px] font-bold px-2 py-0.5 rounded-full"
-                      style={{ background: st.bg, color: st.color }}
-                    >
-                      {st.label}
-                    </span>
-                    <span className="text-[10px] text-pierre">{u.date}</span>
-                  </div>
-                </div>
-              );
-            })}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <div className="lg:col-span-2 bg-white rounded-2xl p-5 border border-pierre-200/60" style={{ boxShadow: "0 2px 8px rgba(25,18,8,.06)" }}>
+          <h3 className="font-bold text-encre text-sm mb-4">Plateforme en chiffres</h3>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+            {[
+              { icon: Users, l: "Comptes", v: fmtNum(s.totals.users) },
+              { icon: Eye, l: "Vues visites 360°", v: fmtCompact(s.totals.tourViews) },
+              { icon: CheckCircle, l: "Note moyenne", v: `${s.totals.avgRating} / 5` },
+              { icon: Package, l: "Abonnés newsletter", v: fmtNum(s.totals.subscribers) },
+            ].map(({ icon: Icon, l, v }) => (
+              <div key={l} className="flex items-center gap-3">
+                <Icon size={18} className="text-or" />
+                <div><div className="font-black text-encre">{v}</div><div className="text-[11px] text-pierre">{l}</div></div>
+              </div>
+            ))}
           </div>
         </div>
-
-        {/* Recent Orders */}
-        <div className="bg-white rounded-2xl border border-pierre-200/60 overflow-hidden" style={{ boxShadow: "0 2px 8px rgba(25,18,8,.06)" }}>
-          <div className="flex items-center justify-between px-5 py-4 border-b border-pierre-100">
-            <h3 className="font-bold text-encre text-sm">Commandes récentes</h3>
-            <Link href="/admin/marketplace" className="text-xs text-rouge font-medium">Gérer →</Link>
-          </div>
-          <div className="divide-y divide-pierre-100">
-            {RECENT_ORDERS.map((o) => {
-              const st = statusStyle[o.status] || statusStyle.traitement;
-              return (
-                <div key={o.id} className="flex items-center gap-3 px-5 py-3 hover:bg-pierre-100/40 transition-colors">
-                  <div className="text-xs font-bold text-pierre w-12 flex-shrink-0">{o.id}</div>
-                  <div className="flex-1 min-w-0">
-                    <div className="text-sm font-semibold text-encre truncate">{o.client}</div>
-                    <div className="text-xs text-pierre truncate">{o.product}</div>
-                  </div>
-                  <div className="flex flex-col items-end gap-1">
-                    <div className="text-sm font-bold text-encre">{o.total}</div>
-                    <span
-                      className="text-[10px] font-bold px-2 py-0.5 rounded-full"
-                      style={{ background: st.bg, color: st.color }}
-                    >
-                      {st.label}
-                    </span>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </div>
-
-      {/* ── Quick actions ── */}
-      <div className="bg-white rounded-2xl p-5 border border-pierre-200/60" style={{ boxShadow: "0 2px 8px rgba(25,18,8,.06)" }}>
-        <h3 className="font-bold text-encre text-sm mb-4">Actions rapides</h3>
-        <div className="flex flex-wrap gap-3">
-          {[
-            { label: "➕ Ajouter destination",   href: "/admin/destinations" },
-            { label: "👤 Gérer utilisateurs",      href: "/admin/users" },
-            { label: "📦 Voir commandes",          href: "/admin/marketplace" },
-            { label: "🎬 Ajouter visite 360°",    href: "/admin/tours" },
-            { label: "📊 Rapport analytique",     href: "/admin/analytics" },
-            { label: "⚙️ Paramètres",              href: "/admin/parametres" },
-          ].map(({ label, href }) => (
-            <Link
-              key={href}
-              href={href}
-              className="px-4 py-2 rounded-xl text-sm font-medium text-brun-700 border border-pierre-200 hover:border-rouge/40 hover:text-rouge hover:bg-rouge/5 transition-all"
-            >
-              {label}
-            </Link>
-          ))}
+        <div className="bg-white rounded-2xl p-5 border border-pierre-200/60" style={{ boxShadow: "0 2px 8px rgba(25,18,8,.06)" }}>
+          <h3 className="font-bold text-encre text-sm mb-3">Stock faible</h3>
+          {s.pending.lowStock.length === 0 ? <p className="text-xs text-pierre">Aucun produit sous le seuil de 5 unités.</p> : (
+            <ul className="space-y-2">
+              {s.pending.lowStock.map((p) => (
+                <li key={p.id} className="flex items-center justify-between gap-2 text-xs">
+                  <Link href={`/admin/marketplace?q=${encodeURIComponent(p.name)}`} className="text-brun-700 hover:text-rouge truncate">{p.name}</Link>
+                  <span className={`font-bold ${p.stock === 0 ? "text-rouge" : "text-or"}`}>{p.stock} restant(s)</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="text-[10px] text-pierre mt-3">Mis à jour {fmtDate(new Date().toISOString(), true)}</p>
         </div>
       </div>
     </div>

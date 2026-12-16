@@ -1,5 +1,7 @@
-import { fanExperience2030 } from "@/lib/data";
+import { getFanExperience } from "@/lib/server/repo";
 import Link from "next/link";
+import { BookButton } from "@/components/booking/BookingModal";
+import { repo } from "@/lib/server/repo";
 import { Trophy, MapPin, Calendar, Users, Star } from "lucide-react";
 import type { Metadata } from "next";
 
@@ -9,6 +11,9 @@ export const metadata: Metadata = {
 };
 
 export default function FanExperience2030Page() {
+  const fanExperience2030 = getFanExperience();
+  type FanEvent = { id: string; title: string; city: string; date: string; capacity: number; registered: number; status: string; cover?: string; description?: string };
+  const events = (repo.fanEvents().list() as FanEvent[]).filter((e) => e.status !== "brouillon");
   const matchDay = new Date("2030-06-11");
   const today = new Date();
   const daysLeft = Math.ceil((matchDay.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
@@ -68,7 +73,7 @@ export default function FanExperience2030Page() {
           {/* Quick actions */}
           <div className="flex flex-wrap items-center justify-center gap-3">
             <Link
-              href="/fan-experience-2030/packs"
+              href="#packs"
               className="flex items-center gap-2 px-6 py-3 rounded-xl font-semibold text-moroccan-black text-sm transition-all hover:opacity-90"
               style={{ background: "linear-gradient(135deg, #FFD700, #D4A644)" }}
             >
@@ -76,13 +81,13 @@ export default function FanExperience2030Page() {
               Voir les packs supporters
             </Link>
             <Link
-              href="/fan-experience-2030/boutique"
+              href="/marketplace"
               className="flex items-center gap-2 px-6 py-3 rounded-xl font-semibold text-white text-sm bg-white/15 border border-white/30 hover:bg-white/20 transition-colors"
             >
               🛍️ Boutique souvenirs 2030
             </Link>
             <Link
-              href="/fan-experience-2030/itineraires-supporters"
+              href="/itineraires/6"
               className="flex items-center gap-2 px-6 py-3 rounded-xl font-semibold text-white text-sm bg-cdm-green/40 border border-cdm-green/50 hover:bg-cdm-green/50 transition-colors"
             >
               🗺️ Itinéraires supporters
@@ -140,7 +145,8 @@ export default function FanExperience2030Page() {
 
       {/* Packs section */}
       <section
-        className="py-16 zellige-bg-dark"
+        id="packs"
+        className="py-16 zellige-bg-dark scroll-mt-20"
         style={{ background: "linear-gradient(180deg, #1a2a50 0%, #0d1a35 100%)" }}
       >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -190,21 +196,53 @@ export default function FanExperience2030Page() {
                   ))}
                 </ul>
 
-                <Link
-                  href="/reserver/activites"
-                  className="block text-center px-4 py-3 rounded-xl font-bold text-sm transition-all"
-                  style={idx === 1
-                    ? { background: "linear-gradient(135deg, #FFD700, #D4A644)", color: "#1A1410" }
-                    : { background: "rgba(255,255,255,0.1)", color: "white", border: "1px solid rgba(255,255,255,0.2)" }
-                  }
-                >
-                  Réserver ce pack
-                </Link>
+                {(() => {
+                  const left = (pack.stock ?? 0) - (pack.sold ?? 0);
+                  return (
+                    <>
+                      <div className="mb-3">
+                        <div className="h-1.5 rounded-full bg-white/10 overflow-hidden"><div className="h-full rounded-full bg-cdm-gold" style={{ width: `${Math.min(100, ((pack.sold ?? 0) / Math.max(1, pack.stock ?? 1)) * 100)}%`, background: "#D4A644" }} /></div>
+                        <div className="text-[11px] text-white/55 mt-1 text-center">{(pack.sold ?? 0).toLocaleString("fr-FR")} vendus · {left > 0 ? `${left.toLocaleString("fr-FR")} places restantes` : "Complet"}</div>
+                      </div>
+                      {left > 0 ? (
+                        <BookButton
+                          className="block w-full text-center px-4 py-3 rounded-xl font-bold text-sm transition-all"
+                          target={{ type: "fan_pack", itemId: pack.id, itemName: pack.name, unitPrice: pack.price, subtitle: `${pack.duration} · ${pack.includes.slice(0, 2).join(", ")}`, maxGuests: Math.min(10, left) }}
+                        >
+                          <span style={idx === 1 ? { color: "#1A1410" } : undefined}>Réserver ce pack</span>
+                        </BookButton>
+                      ) : <div className="text-center px-4 py-3 rounded-xl font-bold text-sm bg-white/10 text-white/50">Complet</div>}
+                    </>
+                  );
+                })()}
               </div>
             ))}
           </div>
         </div>
       </section>
+
+      {/* Événements */}
+      {events.length > 0 && (
+        <section className="py-16" style={{ background: "#0d1a35" }}>
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <h2 className="text-3xl font-black text-white text-center mb-10" style={{ fontFamily: "var(--font-display)" }}>Événements supporters</h2>
+            <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
+              {events.map((e) => (
+                <div key={e.id} className="rounded-2xl overflow-hidden bg-white/5 border border-white/10">
+                  {e.cover && <img src={e.cover} alt={e.title} className="w-full h-32 object-cover" />}
+                  <div className="p-4">
+                    <div className="text-[11px] uppercase tracking-wider text-white/50">{e.city} · {new Date(`${e.date}T12:00:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}</div>
+                    <h3 className="text-white font-bold text-sm mt-1 mb-2 line-clamp-2">{e.title}</h3>
+                    {e.description && <p className="text-white/60 text-xs line-clamp-3 mb-3">{e.description}</p>}
+                    <div className="h-1.5 rounded-full bg-white/10 overflow-hidden"><div className="h-full rounded-full" style={{ width: `${Math.min(100, (e.registered / Math.max(1, e.capacity)) * 100)}%`, background: e.status === "complet" ? "#E05A4F" : "#D4A644" }} /></div>
+                    <div className="text-[11px] text-white/55 mt-1">{e.status === "complet" ? "Complet" : `${e.registered.toLocaleString("fr-FR")} / ${e.capacity.toLocaleString("fr-FR")} inscrits`}</div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* Info sections */}
       <section className="py-16 bg-moroccan-black">
@@ -215,21 +253,21 @@ export default function FanExperience2030Page() {
                 icon: "🗺️",
                 title: "Itinéraires Supporters",
                 desc: "24h, 48h, 72h autour de chaque ville hôte — optimisés pour combiner matchs et découvertes culturelles.",
-                link: "/fan-experience-2030/itineraires-supporters",
+                link: "/itineraires/6",
                 cta: "Voir les itinéraires",
               },
               {
                 icon: "🛍️",
                 title: "Boutique Souvenirs 2030",
                 desc: "Drapeaux, t-shirts, casquettes, coffrets collector — tous avec la charte graphique CDM 2030 × TANGOUIRA.",
-                link: "/fan-experience-2030/boutique",
+                link: "/marketplace",
                 cta: "Explorer la boutique",
               },
               {
                 icon: "🤖",
                 title: "Guide IA Supporter",
                 desc: "Notre chatbot spécialisé CDM répond à toutes vos questions : transport, sécurité, hébergement, fan zones.",
-                link: "#chatbot",
+                link: "/fan-experience-2030?chat=1",
                 cta: "Parler au chatbot",
               },
             ].map(({ icon, title, desc, link, cta }) => (

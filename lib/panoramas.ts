@@ -1,0 +1,24 @@
+// Panoramas réels du Maroc (Wikimedia Commons), hébergés dans public/panoramas.
+// Ce sont des panoramas partiels : `hfov` est la couverture horizontale estimée (360 = tour complet).
+
+export interface Panorama { key: string; title: string; width: number; height: number; hfov: number; artist: string; license: string; licenseUrl: string; source: string }
+
+export const PANORAMAS: Record<string, Panorama> = {
+  "fes-medina": {"key": "fes-medina", "title": "Vue sur Fès el-Bali", "width": 3552, "height": 560, "hfov": 349, "artist": "Nourextra1", "license": "CC BY-SA 4.0", "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0", "source": "https://commons.wikimedia.org/wiki/Special:Redirect/page/48802548"},
+  "fes-merinides": {"key": "fes-merinides", "title": "Tombeaux mérinides", "width": 2528, "height": 424, "hfov": 328, "artist": "Mx. Granger", "license": "CC0", "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en", "source": "https://commons.wikimedia.org/wiki/Special:Redirect/page/48399244"},
+  "jemaa-jour": {"key": "jemaa-jour", "title": "La place en tour complet", "width": 5668, "height": 796, "hfov": 360, "artist": "Penyulap", "license": "CC BY-SA 3.0", "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0", "source": "https://commons.wikimedia.org/wiki/Special:Redirect/page/22165762"},
+  "jemaa-terrasse": {"key": "jemaa-terrasse", "title": "Depuis une terrasse de café", "width": 6144, "height": 1473, "hfov": 229, "artist": "FoxLimaOscar", "license": "CC BY-SA 3.0", "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0", "source": "https://commons.wikimedia.org/wiki/Special:Redirect/page/12850586"},
+  "jemaa-soir": {"key": "jemaa-soir", "title": "Les étals du soir", "width": 6144, "height": 1392, "hfov": 243, "artist": "Boris Macek", "license": "CC BY-SA 3.0", "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0", "source": "https://commons.wikimedia.org/wiki/Special:Redirect/page/29156728"},
+  "badi-bassins": {"key": "badi-bassins", "title": "Les bassins", "width": 6144, "height": 1052, "hfov": 321, "artist": "aconcagua", "license": "CC BY-SA 3.0", "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0", "source": "https://commons.wikimedia.org/wiki/Special:Redirect/page/30556260"},
+  "badi-cour": {"key": "badi-cour", "title": "La grande cour et ses jardins", "width": 6144, "height": 978, "hfov": 345, "artist": "aconcagua", "license": "CC BY-SA 3.0", "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0", "source": "https://commons.wikimedia.org/wiki/Special:Redirect/page/30556253"},
+  "tanger-baie": {"key": "tanger-baie", "title": "La baie depuis la médina", "width": 6144, "height": 1596, "hfov": 212, "artist": "Maged", "license": "CC BY 2.0", "licenseUrl": "https://creativecommons.org/licenses/by/2.0", "source": "https://commons.wikimedia.org/wiki/Special:Redirect/page/87807912"},
+  "bouregreg": {"key": "bouregreg", "title": "La vallée du Bouregreg", "width": 6144, "height": 648, "hfov": 360, "artist": "Nomadz", "license": "CC BY-SA 3.0", "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0", "source": "https://commons.wikimedia.org/wiki/Special:Redirect/page/14852991"},
+  "toubkal": {"key": "toubkal", "title": "Les cimes du Toubkal", "width": 3840, "height": 962, "hfov": 219, "artist": "amine iken", "license": "CC BY-SA 4.0", "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0", "source": "https://commons.wikimedia.org/wiki/Special:Redirect/page/49070497"},
+  "ait-bouguemez": {"key": "ait-bouguemez", "title": "La vallée des Aït Bouguemez", "width": 3726, "height": 614, "hfov": 334, "artist": "Mohamed Haddi", "license": "CC BY-SA 4.0", "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0", "source": "https://commons.wikimedia.org/wiki/Special:Redirect/page/48965491"},
+  "erg-znaigui": {"key": "erg-znaigui", "title": "Les dunes de l'Erg Znaigui", "width": 5067, "height": 1447, "hfov": 193, "artist": "Jorge Franganillo", "license": "CC BY 4.0", "licenseUrl": "https://creativecommons.org/licenses/by/4.0", "source": "https://commons.wikimedia.org/wiki/Special:Redirect/page/183313609"},
+  "michlifen": {"key": "michlifen", "title": "Michlifen sous la neige", "width": 6144, "height": 1566, "hfov": 216, "artist": "Mfadev", "license": "CC BY-SA 4.0", "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0", "source": "https://commons.wikimedia.org/wiki/Special:Redirect/page/49303813"},
+  "massa": {"key": "massa", "title": "L'estuaire de l'oued Massa", "width": 6144, "height": 1371, "hfov": 247, "artist": "Timothy A. Gonsalves", "license": "CC BY-SA 4.0", "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0", "source": "https://commons.wikimedia.org/wiki/Special:Redirect/page/201075893"},
+};
+
+export const panoramaUrl = (key: string) => `/panoramas/${key}.jpg`;
+export const panoramaThumb = (key: string) => `/panoramas/${key}-thumb.jpg`;

@@ -1,289 +1,191 @@
 "use client";
-import { useState } from "react";
-import { TrendingUp, TrendingDown, Users, Eye, ShoppingBag, MapPin, Globe } from "lucide-react";
+import { useEffect, useState } from "react";
+import { TrendingUp, TrendingDown, Users, Eye, ShoppingBag, Calendar, Sparkles, Clock, MousePointerClick, Camera } from "lucide-react";
+import { api, fmtMAD, fmtNum, fmtCompact } from "@/lib/client/api";
+import { Loading, PageHeader, ExportButton, card, cardShadow } from "@/components/admin/ui";
 
-const MONTHS = ["Jan","Fév","Mar","Avr","Mai","Jun","Jul","Aoû","Sep","Oct","Nov","Déc"];
+type Period = "7j" | "30j" | "90j" | "1an";
+type Kpi = { value: number; change: number | null };
+type Share = { label: string; value: number; pct: number };
+interface Stats {
+  kpis: Record<"revenue" | "reservations" | "orders" | "newUsers" | "visits" | "pageViews" | "tours360" | "conversion", Kpi>;
+  series: { label: string; revenue: number; reservations: number; orders: number; visits: number; users: number }[];
+  topDestinations: { id: string; name: string; slug: string; bookings: number; views: number }[];
+  topProducts: { id: string; name: string; qty: number; revenue: number; stock: number }[];
+  topTours: { id: string; title: string; views: number }[];
+  sources: Share[]; countries: Share[]; devices: Share[];
+  reservationsByType: { type: string; count: number; revenue: number }[];
+  engagement: { bounceRate: number; avgSessionSec: number; aiItineraries: number };
+}
 
-// Simulated monthly data (revenue in thousands)
-const REVENUE   = [82, 95, 110, 124, 108, 142, 158, 167, 143, 189, 204, 288];
-const USERS_M   = [120, 185, 210, 340, 290, 380, 420, 398, 361, 480, 510, 620];
-const VIEWS     = [8.2, 9.1, 10.4, 12.8, 11.2, 14.6, 16.3, 17.8, 15.9, 19.2, 21.4, 28.5];
-
-const TOP_DESTS = [
-  { name: "Marrakech",   visits: 4820, pct: 92 },
-  { name: "Fès",         visits: 3940, pct: 75 },
-  { name: "Chefchaouen", visits: 2890, pct: 55 },
-  { name: "Essaouira",   visits: 2110, pct: 40 },
-  { name: "Merzouga",    visits: 1680, pct: 32 },
+const COLORS = ["#9B2419", "#C49A3C", "#1E6B5A", "#2563EB", "#7C3AED", "#8A7A6A", "#DB2777", "#0891B2", "#65A30D"];
+const TYPE_LABEL: Record<string, string> = { hebergement: "Hébergements", activite: "Activités", restaurant: "Restaurants", transport: "Transport", fan_pack: "Packs CDM 2030", itineraire: "Circuits" };
+type Metric = "revenue" | "visits" | "reservations" | "users";
+const METRICS: { key: Metric; label: string; fmt: (n: number) => string }[] = [
+  { key: "revenue", label: "Revenus", fmt: fmtMAD },
+  { key: "visits", label: "Visites", fmt: fmtNum },
+  { key: "reservations", label: "Réservations", fmt: fmtNum },
+  { key: "users", label: "Inscriptions", fmt: fmtNum },
 ];
 
-const TOP_PRODUCTS = [
-  { name: "Tapis berbère 200×300",  sales: 84, revenue: "268 800 MAD" },
-  { name: "Zellige 3 pièces",       sales: 121, revenue: "107 690 MAD" },
-  { name: "Bijoux argent berbère",  sales: 97,  revenue: "106 700 MAD" },
-  { name: "Tajine artisanal",       sales: 143, revenue: "92 950 MAD" },
-  { name: "Coffret huile d'argan",  sales: 189, revenue: "90 720 MAD" },
-];
+function Donut({ data }: { data: Share[] }) {
+  const ends = data.reduce<number[]>((a, d) => [...a, (a[a.length - 1] ?? 0) + d.pct], []);
+  const stops = data.map((d, i) => `${COLORS[i % COLORS.length]} ${ends[i] - d.pct}% ${ends[i]}%`).join(", ");
+  return <div className="w-28 h-28 rounded-full flex-shrink-0" style={{ background: `conic-gradient(${stops})`, mask: "radial-gradient(circle, transparent 52%, #000 53%)", WebkitMask: "radial-gradient(circle, transparent 52%, #000 53%)" }} aria-hidden />;
+}
 
-const TRAFFIC = [
-  { source: "Recherche organique", pct: 42, color: "#9B2419" },
-  { source: "Réseaux sociaux",     pct: 28, color: "#C49A3C" },
-  { source: "Référents",           pct: 18, color: "#1E6B5A" },
-  { source: "Direct",              pct: 12, color: "#2563EB" },
-];
-
-type Period = "7j" | "30j" | "1an";
+function ShareCard({ title, data }: { title: string; data: Share[] }) {
+  return (
+    <div className={`${card} p-5`} style={cardShadow}>
+      <h3 className="font-bold text-encre text-sm mb-4">{title}</h3>
+      <div className="flex items-center gap-5">
+        <Donut data={data} />
+        <ul className="flex-1 space-y-1.5 min-w-0">
+          {data.slice(0, 6).map((d, i) => (
+            <li key={d.label} className="flex items-center gap-2 text-xs">
+              <span className="w-2.5 h-2.5 rounded-sm flex-shrink-0" style={{ background: COLORS[i % COLORS.length] }} />
+              <span className="flex-1 truncate text-brun-700">{d.label}</span>
+              <span className="font-bold text-encre">{d.pct} %</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  );
+}
 
 export default function AdminAnalytics() {
   const [period, setPeriod] = useState<Period>("1an");
+  const [metric, setMetric] = useState<Metric>("revenue");
+  const [s, setS] = useState<Stats | null>(null);
 
-  const maxRev = Math.max(...REVENUE);
+  useEffect(() => {
+    let alive = true;
+    setS(null);
+    api<Stats>(`/api/admin/stats?period=${period}`).then((d) => alive && setS(d)).catch(() => {});
+    return () => { alive = false; };
+  }, [period]);
+
+  const m = METRICS.find((x) => x.key === metric)!;
 
   return (
     <div className="p-6 space-y-5">
-
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-bold text-encre" style={{ fontFamily: "var(--font-display)" }}>Analytiques</h1>
-          <p className="text-pierre text-sm mt-0.5">Données de performance — Plateforme Tangouira</p>
-        </div>
-        <div className="flex gap-1.5">
-          {(["7j", "30j", "1an"] as Period[]).map((p) => (
-            <button
-              key={p}
-              onClick={() => setPeriod(p)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${period === p ? "bg-rouge text-white" : "text-pierre hover:bg-pierre-100 border border-pierre-200 bg-white"}`}
-            >
-              {p}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* KPI Row */}
-      <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
-        {[
-          { label: "Revenus (MAD)",  value: "2 418 300",  change: +8.7,  icon: TrendingUp, color: "#C49A3C", bg: "#FDF8EE" },
-          { label: "Utilisateurs",   value: "15 842",     change: +12.4, icon: Users,      color: "#9B2419", bg: "#FEF1EF" },
-          { label: "Pages vues",     value: "184k",       change: +31.2, icon: Eye,        color: "#2563EB", bg: "#EFF6FF" },
-          { label: "Commandes",      value: "4 821",      change: -2.1,  icon: ShoppingBag, color: "#1E6B5A", bg: "#E6F3F0" },
-        ].map(({ label, value, change, icon: Icon, color, bg }) => (
-          <div key={label} className="bg-white rounded-2xl p-5 border border-pierre-200/60" style={{ boxShadow: "0 2px 8px rgba(25,18,8,.06)" }}>
-            <div className="flex items-start justify-between mb-3">
-              <div>
-                <p className="text-pierre text-xs font-medium uppercase tracking-wide">{label}</p>
-                <p className="text-2xl font-black text-encre mt-1">{value}</p>
-              </div>
-              <div className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0" style={{ background: bg }}>
-                <Icon size={18} style={{ color }} />
-              </div>
-            </div>
-            <div className={`flex items-center gap-1 text-xs font-semibold ${change > 0 ? "text-vert" : "text-rouge"}`}>
-              {change > 0 ? <TrendingUp size={11} /> : <TrendingDown size={11} />}
-              {change > 0 ? "+" : ""}{change}% vs mois précédent
-            </div>
-          </div>
+      <PageHeader title="Analytiques" subtitle="Performance de la plateforme, calculée depuis la base de données">
+        <ExportButton collection="analytics_daily" />
+        {(["7j", "30j", "90j", "1an"] as Period[]).map((p) => (
+          <button key={p} onClick={() => setPeriod(p)} className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${period === p ? "bg-rouge text-white" : "text-pierre hover:bg-pierre-100 border border-pierre-200 bg-white"}`}>{p}</button>
         ))}
-      </div>
+      </PageHeader>
 
-      {/* Revenue chart + Traffic sources */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-
-        {/* Revenue Chart */}
-        <div className="lg:col-span-2 bg-white rounded-2xl p-5 border border-pierre-200/60" style={{ boxShadow: "0 2px 8px rgba(25,18,8,.06)" }}>
-          <div className="flex items-center justify-between mb-5">
-            <div>
-              <h3 className="font-bold text-encre text-sm">Revenus mensuels</h3>
-              <p className="text-pierre text-xs mt-0.5">12 derniers mois — en milliers MAD</p>
-            </div>
-            <div className="text-xs text-pierre">Total: <span className="font-bold text-encre">2 418 300 MAD</span></div>
-          </div>
-
-          {/* Bars */}
-          <div className="flex items-end gap-1.5 h-40">
-            {REVENUE.map((v, i) => (
-              <div key={i} className="flex-1 flex flex-col items-center gap-1 group cursor-pointer">
-                <div
-                  className="w-full rounded-t-md transition-all group-hover:opacity-80 relative"
-                  style={{
-                    height: `${(v / maxRev) * 100}%`,
-                    background: i === REVENUE.length - 1
-                      ? "linear-gradient(180deg, #9B2419, #C49A3C)"
-                      : i >= REVENUE.length - 3
-                        ? "#C49A3C40"
-                        : "#E2D4C4",
-                    border: i === REVENUE.length - 1 ? "none" : "1px solid transparent",
-                  }}
-                />
-                <span className="text-[8px] text-pierre">{MONTHS[i]}</span>
+      {!s ? <Loading /> : (
+        <>
+          <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
+            {[
+              { label: "Revenus", value: fmtMAD(s.kpis.revenue.value), k: s.kpis.revenue, icon: TrendingUp, color: "#C49A3C", bg: "#FDF8EE" },
+              { label: "Visites", value: fmtCompact(s.kpis.visits.value), k: s.kpis.visits, icon: Eye, color: "#2563EB", bg: "#EFF6FF" },
+              { label: "Réservations", value: fmtNum(s.kpis.reservations.value), k: s.kpis.reservations, icon: Calendar, color: "#9B2419", bg: "#FEF1EF" },
+              { label: "Commandes", value: fmtNum(s.kpis.orders.value), k: s.kpis.orders, icon: ShoppingBag, color: "#1E6B5A", bg: "#E6F3F0" },
+              { label: "Nouveaux comptes", value: fmtNum(s.kpis.newUsers.value), k: s.kpis.newUsers, icon: Users, color: "#7C3AED", bg: "#F3EEFF" },
+              { label: "Pages vues", value: fmtCompact(s.kpis.pageViews.value), k: s.kpis.pageViews, icon: MousePointerClick, color: "#0891B2", bg: "#E7F7FB" },
+              { label: "Visites 360° lancées", value: fmtCompact(s.kpis.tours360.value), k: s.kpis.tours360, icon: Camera, color: "#C49A3C", bg: "#FDF8EE" },
+              { label: "Taux de conversion", value: `${s.kpis.conversion.value.toFixed(2)} %`, k: null, icon: Sparkles, color: "#1E6B5A", bg: "#E6F3F0" },
+            ].map(({ label, value, k, icon: Icon, color, bg }) => (
+              <div key={label} className={`${card} p-5`} style={cardShadow}>
+                <div className="flex items-start justify-between mb-3">
+                  <div><p className="text-pierre text-xs font-medium uppercase tracking-wide">{label}</p><p className="text-2xl font-black text-encre mt-1">{value}</p></div>
+                  <div className="w-10 h-10 rounded-xl flex items-center justify-center" style={{ background: bg }}><Icon size={18} style={{ color }} /></div>
+                </div>
+                {k && k.change === null ? <div className="text-xs text-pierre">Pas de période de comparaison</div> : k && k.change !== null ? (
+                  <div className={`flex items-center gap-1 text-xs font-semibold ${k.change >= 0 ? "text-vert" : "text-rouge"}`}>{k.change >= 0 ? <TrendingUp size={12} /> : <TrendingDown size={12} />}{k.change > 0 ? "+" : ""}{k.change}% <span className="text-pierre font-normal">vs période précédente</span></div>
+                ) : <div className="text-xs text-pierre">Réservations + commandes / visites</div>}
               </div>
             ))}
           </div>
 
-          {/* Legend */}
-          <div className="flex gap-4 mt-4 pt-4 border-t border-pierre-100 text-xs">
-            <div><span className="text-pierre">Meilleur mois</span><div className="font-bold text-vert mt-0.5">Avr — 288k MAD</div></div>
-            <div className="w-px bg-pierre-200" />
-            <div><span className="text-pierre">Moy. mensuelle</span><div className="font-bold text-encre mt-0.5">{(REVENUE.reduce((a,b)=>a+b,0)/12).toFixed(0)}k MAD</div></div>
-            <div className="w-px bg-pierre-200" />
-            <div><span className="text-pierre">Croissance annuelle</span><div className="font-bold text-vert flex items-center gap-1 mt-0.5"><TrendingUp size={11} />+8.7%</div></div>
-          </div>
-        </div>
-
-        {/* Traffic sources */}
-        <div className="bg-white rounded-2xl p-5 border border-pierre-200/60" style={{ boxShadow: "0 2px 8px rgba(25,18,8,.06)" }}>
-          <div className="flex items-center gap-2 mb-5">
-            <Globe size={15} className="text-pierre" />
-            <h3 className="font-bold text-encre text-sm">Sources de trafic</h3>
-          </div>
-
-          {/* Donut placeholder */}
-          <div className="flex items-center justify-center mb-5">
-            <div className="relative w-28 h-28">
-              <svg viewBox="0 0 36 36" className="w-28 h-28 -rotate-90">
-                {(() => {
-                  let offset = 0;
-                  return TRAFFIC.map(({ pct, color }) => {
-                    const dash = (pct / 100) * 100;
-                    const gap = 100 - dash;
-                    const el = (
-                      <circle
-                        key={color}
-                        cx="18" cy="18" r="15.9"
-                        fill="none"
-                        stroke={color}
-                        strokeWidth="3.5"
-                        strokeDasharray={`${dash} ${gap}`}
-                        strokeDashoffset={-offset}
-                      />
-                    );
-                    offset += dash;
-                    return el;
-                  });
-                })()}
-              </svg>
-              <div className="absolute inset-0 flex flex-col items-center justify-center">
-                <div className="text-xl font-black text-encre">184k</div>
-                <div className="text-[9px] text-pierre">vues</div>
+          <div className={`${card} p-5`} style={cardShadow}>
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
+              <h3 className="font-bold text-encre text-sm">Évolution — {m.label}</h3>
+              <div className="flex gap-1">
+                {METRICS.map((x) => (
+                  <button key={x.key} onClick={() => setMetric(x.key)} className={`px-3 py-1 rounded-lg text-xs font-semibold ${metric === x.key ? "bg-encre text-white" : "text-pierre hover:bg-pierre-100"}`}>{x.label}</button>
+                ))}
               </div>
             </div>
-          </div>
-
-          <div className="space-y-3">
-            {TRAFFIC.map(({ source, pct, color }) => (
-              <div key={source} className="flex items-center gap-3">
-                <div className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ background: color }} />
-                <div className="flex-1 text-xs text-brun-700">{source}</div>
-                <div className="text-xs font-bold text-encre">{pct}%</div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      {/* Top Destinations + Top Products */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-
-        {/* Top Destinations */}
-        <div className="bg-white rounded-2xl p-5 border border-pierre-200/60" style={{ boxShadow: "0 2px 8px rgba(25,18,8,.06)" }}>
-          <div className="flex items-center gap-2 mb-5">
-            <MapPin size={15} className="text-rouge" />
-            <h3 className="font-bold text-encre text-sm">Destinations populaires</h3>
-          </div>
-          <div className="space-y-4">
-            {TOP_DESTS.map(({ name, visits, pct }, i) => (
-              <div key={name}>
-                <div className="flex items-center justify-between mb-1.5">
-                  <div className="flex items-center gap-2">
-                    <span className="w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-black text-white" style={{ background: i === 0 ? "#C49A3C" : "#DDD0BC", color: i === 0 ? "white" : "#897869" }}>
-                      {i + 1}
-                    </span>
-                    <span className="text-sm font-semibold text-encre">{name}</span>
-                  </div>
-                  <span className="text-xs text-pierre">{visits.toLocaleString("fr-FR")} visites</span>
+            {(() => {
+              const vals = s.series.map((p) => p[metric]);
+              const max = Math.max(1, ...vals);
+              return (
+                <div className="flex items-end gap-[3px] h-52">
+                  {s.series.map((p, i) => (
+                    <div key={i} className="flex-1 h-full flex flex-col justify-end items-center gap-1 group relative">
+                      <div className="absolute -top-1 -translate-y-full hidden group-hover:block bg-encre text-white text-[10px] px-2 py-1 rounded-md whitespace-nowrap z-10">{p.label} : {m.fmt(p[metric])}</div>
+                      <div className="w-full rounded-t-md group-hover:opacity-80 transition-all" style={{ height: `${Math.max(1.5, (p[metric] / max) * 100)}%`, background: "linear-gradient(180deg,#9B2419,#C49A3C)" }} />
+                      {(s.series.length <= 14 || i % Math.ceil(s.series.length / 12) === 0) && <span className="text-[9px] text-pierre">{p.label}</span>}
+                    </div>
+                  ))}
                 </div>
-                <div className="h-1.5 rounded-full bg-pierre-100">
-                  <div
-                    className="h-full rounded-full transition-all"
-                    style={{ width: `${pct}%`, background: i === 0 ? "linear-gradient(90deg,#9B2419,#C49A3C)" : "#DDD0BC" }}
-                  />
+              );
+            })()}
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+            <ShareCard title="Sources de trafic" data={s.sources} />
+            <ShareCard title="Pays des visiteurs" data={s.countries} />
+            <ShareCard title="Appareils" data={s.devices} />
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <div className={`${card} p-5`} style={cardShadow}>
+              <h3 className="font-bold text-encre text-sm mb-4">Destinations les plus réservées</h3>
+              {(() => { const max = Math.max(1, ...s.topDestinations.map((d) => d.bookings)); return (
+                <div className="space-y-3">
+                  {s.topDestinations.map((d) => (
+                    <div key={d.id}>
+                      <div className="flex justify-between text-xs mb-1"><span className="font-semibold text-encre">{d.name}</span><span className="text-pierre">{d.bookings} rés. · {fmtCompact(d.views)} vues</span></div>
+                      <div className="h-2 rounded-full bg-pierre-100 overflow-hidden"><div className="h-full rounded-full" style={{ width: `${(d.bookings / max) * 100}%`, background: "linear-gradient(90deg,#9B2419,#C49A3C)" }} /></div>
+                    </div>
+                  ))}
                 </div>
-              </div>
-            ))}
+              ); })()}
+            </div>
+            <div className={`${card} overflow-hidden`} style={cardShadow}>
+              <h3 className="font-bold text-encre text-sm px-5 pt-5 pb-3">Meilleures ventes marketplace</h3>
+              <table className="w-full text-sm">
+                <tbody className="divide-y divide-pierre-100">
+                  {s.topProducts.map((p, i) => (
+                    <tr key={p.id}><td className="pl-5 py-2.5 text-xs font-black text-pierre w-6">{i + 1}</td><td className="py-2.5 text-encre font-medium truncate max-w-[220px]">{p.name}</td><td className="py-2.5 text-xs text-pierre text-right">{p.qty} vendus</td><td className="pr-5 py-2.5 text-xs font-bold text-right whitespace-nowrap">{fmtMAD(p.revenue)}</td></tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
-        </div>
 
-        {/* Top Products */}
-        <div className="bg-white rounded-2xl p-5 border border-pierre-200/60" style={{ boxShadow: "0 2px 8px rgba(25,18,8,.06)" }}>
-          <div className="flex items-center gap-2 mb-5">
-            <ShoppingBag size={15} className="text-rouge" />
-            <h3 className="font-bold text-encre text-sm">Produits les plus vendus</h3>
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+            <div className={`${card} p-5`} style={cardShadow}>
+              <h3 className="font-bold text-encre text-sm mb-4">Réservations par type</h3>
+              <ul className="space-y-2.5">
+                {s.reservationsByType.sort((a, b) => b.revenue - a.revenue).map((t) => (
+                  <li key={t.type} className="flex items-center justify-between text-xs"><span className="text-brun-700">{TYPE_LABEL[t.type] ?? t.type}</span><span><b className="text-encre">{t.count}</b> · {fmtMAD(t.revenue)}</span></li>
+                ))}
+              </ul>
+            </div>
+            <div className={`${card} p-5`} style={cardShadow}>
+              <h3 className="font-bold text-encre text-sm mb-4">Visites 360° les plus vues</h3>
+              <ul className="space-y-2.5">
+                {s.topTours.map((t) => <li key={t.id} className="flex items-center justify-between gap-3 text-xs"><span className="text-brun-700 truncate">{t.title}</span><b className="text-encre">{fmtCompact(t.views)}</b></li>)}
+              </ul>
+            </div>
+            <div className={`${card} p-5`} style={cardShadow}>
+              <h3 className="font-bold text-encre text-sm mb-4">Engagement</h3>
+              <ul className="space-y-3 text-sm">
+                <li className="flex items-center justify-between"><span className="flex items-center gap-2 text-brun-700"><Clock size={14} className="text-or" /> Durée moyenne de session</span><b>{Math.floor(s.engagement.avgSessionSec / 60)} min {s.engagement.avgSessionSec % 60} s</b></li>
+                <li className="flex items-center justify-between"><span className="flex items-center gap-2 text-brun-700"><TrendingDown size={14} className="text-or" /> Taux de rebond</span><b>{s.engagement.bounceRate} %</b></li>
+                <li className="flex items-center justify-between"><span className="flex items-center gap-2 text-brun-700"><Sparkles size={14} className="text-or" /> Itinéraires IA générés</span><b>{fmtNum(s.engagement.aiItineraries)}</b></li>
+              </ul>
+            </div>
           </div>
-          <div className="space-y-3">
-            {TOP_PRODUCTS.map(({ name, sales, revenue }, i) => (
-              <div key={name} className="flex items-center gap-3 py-2 border-b border-pierre-100 last:border-0">
-                <span className="w-6 h-6 rounded-lg flex items-center justify-center text-[11px] font-black text-white flex-shrink-0" style={{ background: i < 2 ? "#9B2419" : "#DDD0BC", color: i < 2 ? "white" : "#897869" }}>
-                  {i + 1}
-                </span>
-                <div className="flex-1 min-w-0">
-                  <div className="text-sm font-semibold text-encre truncate">{name}</div>
-                  <div className="text-xs text-pierre">{sales} ventes</div>
-                </div>
-                <div className="text-sm font-bold text-encre flex-shrink-0">{revenue}</div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      {/* Users growth chart */}
-      <div className="bg-white rounded-2xl p-5 border border-pierre-200/60" style={{ boxShadow: "0 2px 8px rgba(25,18,8,.06)" }}>
-        <div className="flex items-center justify-between mb-5">
-          <div>
-            <h3 className="font-bold text-encre text-sm">Croissance utilisateurs</h3>
-            <p className="text-pierre text-xs mt-0.5">Nouveaux comptes par mois</p>
-          </div>
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-vert">
-            <TrendingUp size={13} /> +12.4% ce mois
-          </div>
-        </div>
-
-        {/* Line chart mockup */}
-        <div className="relative h-24">
-          <svg viewBox="0 0 600 96" className="w-full h-full" preserveAspectRatio="none">
-            {/* Grid lines */}
-            {[0, 1, 2, 3].map((i) => (
-              <line key={i} x1="0" y1={i * 32} x2="600" y2={i * 32} stroke="#F2F0EC" strokeWidth="1" />
-            ))}
-            {/* Area fill */}
-            <defs>
-              <linearGradient id="userGrad" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#9B2419" stopOpacity="0.15" />
-                <stop offset="100%" stopColor="#9B2419" stopOpacity="0" />
-              </linearGradient>
-            </defs>
-            <path
-              d={`M 0,${96 - (USERS_M[0] / 620) * 96} ${USERS_M.map((v, i) => `L ${(i / 11) * 600},${96 - (v / 620) * 96}`).join(" ")} L 600,96 L 0,96 Z`}
-              fill="url(#userGrad)"
-            />
-            {/* Line */}
-            <path
-              d={`M 0,${96 - (USERS_M[0] / 620) * 96} ${USERS_M.map((v, i) => `L ${(i / 11) * 600},${96 - (v / 620) * 96}`).join(" ")}`}
-              fill="none"
-              stroke="#9B2419"
-              strokeWidth="2"
-              strokeLinejoin="round"
-            />
-          </svg>
-        </div>
-
-        <div className="flex justify-between mt-2">
-          {MONTHS.map((m) => (
-            <span key={m} className="text-[9px] text-pierre">{m}</span>
-          ))}
-        </div>
-      </div>
+        </>
+      )}
     </div>
   );
 }

@@ -1,18 +1,14 @@
 import Link from "next/link";
 import { BarChart3, Users, TrendingUp, Settings, Star, ArrowUpRight, MessageSquare } from "lucide-react";
 import type { Metadata } from "next";
+import { buildStats } from "@/lib/server/stats";
+import { getPartners } from "@/lib/server/repo";
 
 export const metadata: Metadata = {
   title: "Espace Partenaires B2B — TANGOUIRA",
   description: "Rejoignez le réseau de partenaires TANGOUIRA. Hôtels, riads, guides, artisans — boostez votre visibilité et vos réservations.",
 };
 
-const stats = [
-  { label: "Utilisateurs actifs/mois", value: "15 000+", icon: Users, trend: "+23%" },
-  { label: "Visites virtuelles/mois", value: "50 000+", icon: BarChart3, trend: "+45%" },
-  { label: "Taux de conversion", value: "4.2%", icon: TrendingUp, trend: "+0.8%" },
-  { label: "Partenaires actifs", value: "50+", icon: Star, trend: "Cible 2026" },
-];
 
 const partnerTypes = [
   {
@@ -42,6 +38,16 @@ const partnerTypes = [
 ];
 
 export default function PartenairesPage() {
+  const st = buildStats("30j");
+  const fr = (n: number) => n.toLocaleString("fr-FR");
+  const sign = (n: number | null) => (n === null ? "—" : `${n > 0 ? "+" : ""}${n}%`);
+  const stats = [
+    { label: "Visiteurs uniques / mois", value: fr(Math.round(st.kpis.visits.value * 0.7)), icon: Users, trend: sign(st.kpis.visits.change) },
+    { label: "Visites 360° / mois", value: fr(st.kpis.tours360.value), icon: BarChart3, trend: sign(st.kpis.tours360.change) },
+    { label: "Réservations / mois", value: fr(st.kpis.reservations.value), icon: TrendingUp, trend: sign(st.kpis.reservations.change) },
+    { label: "Partenaires actifs", value: String(getPartners().length), icon: Star, trend: "Réseau 2026" },
+  ];
+
   return (
     <div className="min-h-screen bg-cream pt-16">
       {/* Hero */}
@@ -67,16 +73,16 @@ export default function PartenairesPage() {
           </p>
           <div className="flex flex-col sm:flex-row gap-3 justify-center">
             <Link
-              href="/partenaires/inscription"
+              href="/contact?type=partenariat"
               className="btn-primary text-base px-8 py-3.5"
             >
               Rejoindre le réseau
             </Link>
             <Link
-              href="/partenaires/dashboard"
+              href="/profil"
               className="btn-secondary text-base px-8 py-3.5"
             >
-              Accéder au dashboard
+              Accéder à mon espace
             </Link>
           </div>
         </div>
@@ -277,13 +283,14 @@ export default function PartenairesPage() {
                     </li>
                   ))}
                 </ul>
-                <button
-                  className={`w-full py-2.5 rounded-xl font-semibold text-sm transition-all ${
+                <Link
+                  href={`/contact?type=partenariat&offre=${encodeURIComponent(name)}`}
+                  className={`block text-center w-full py-2.5 rounded-xl font-semibold text-sm transition-all ${
                     highlight ? "bg-primary text-white hover:bg-primary-dark" : "border border-moroccan-300 text-moroccan-700 hover:border-primary/40 hover:text-primary"
                   }`}
                 >
                   {cta}
-                </button>
+                </Link>
               </div>
             ))}
           </div>

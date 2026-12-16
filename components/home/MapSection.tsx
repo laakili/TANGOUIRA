@@ -6,7 +6,7 @@ const GOLD = "#C9A227";
 
 export default function MapSection() {
   return (
-    <section className="py-20 bg-white">
+    <section className="py-20 relative" style={{ background: "linear-gradient(180deg, #F5EBD5 0%, #EDE0C4 100%)" }}>
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
 
         {/* ── Header ── */}
@@ -59,7 +59,7 @@ export default function MapSection() {
             <span
               key={l}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium"
-              style={{ background: "rgba(201,162,39,.08)", color: "#5C4A36", border: "1px solid rgba(201,162,39,.2)" }}
+              style={{ background: "rgba(201,162,39,.14)", color: "#4A3520", border: "1px solid rgba(201,162,39,.35)", fontWeight: 600 }}
             >
               {e} {l}
             </span>

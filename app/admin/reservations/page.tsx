@@ -1,214 +1,169 @@
 "use client";
-import { useState } from "react";
-import { Search, Filter, MoreVertical, Eye, Edit2, CheckCircle, XCircle, Clock, Hotel, Activity, Utensils, Bus } from "lucide-react";
+import { useMemo, useState } from "react";
+import { CheckCircle, XCircle, Eye, Trash2, Hotel, Activity, Utensils, Bus, Trophy, Map, LayoutList, Flag } from "lucide-react";
+import { useAdminCollection, fmtMAD, fmtDate, fmtNum } from "@/lib/client/api";
+import {
+  PageHeader, StatGrid, Badge, Modal, Confirm, Button, ExportButton, SearchBox, Select, Loading, Empty,
+  Pager, usePager, Field, inputCls, card, cardShadow,
+} from "@/components/admin/ui";
+import type { Reservation, ReservationType, ReservationStatus } from "@/lib/types";
 
-type Tab = "hebergements" | "activites" | "restaurants" | "transport";
-
-const BOOKINGS: Record<Tab, Array<{
-  id: string; client: string; item: string; date: string;
-  checkin: string; checkout?: string; guests: number;
-  total: string; status: "confirmé" | "en attente" | "annulé" | "terminé";
-}>> = {
-  hebergements: [
-    { id: "#H001", client: "Sophie Martin",  item: "Riad Zitoun, Marrakech",           date: "12 Avr", checkin: "20 Avr", checkout: "25 Avr", guests: 2, total: "4 200 MAD", status: "confirmé" },
-    { id: "#H002", client: "Jean-Paul L.",   item: "Dar Fès Médina, Fès",              date: "11 Avr", checkin: "18 Avr", checkout: "21 Avr", guests: 4, total: "7 800 MAD", status: "confirmé" },
-    { id: "#H003", client: "Yuki Tanaka",    item: "Kasbah du Toubkal, Toubkal",       date: "10 Avr", checkin: "02 Mai", checkout: "05 Mai", guests: 2, total: "6 300 MAD", status: "en attente" },
-    { id: "#H004", client: "Maria García",   item: "Palais Amani, Fès",                date: "09 Avr", checkin: "15 Avr", checkout: "17 Avr", guests: 2, total: "5 600 MAD", status: "terminé" },
-    { id: "#H005", client: "Lena Dubois",    item: "Maison Nomade, Merzouga",          date: "08 Avr", checkin: "30 Avr", checkout: "02 Mai", guests: 2, total: "2 900 MAD", status: "annulé" },
-  ],
-  activites: [
-    { id: "#A001", client: "Sophie Martin",  item: "Cours de cuisine berbère, Marrakech", date: "13 Avr", checkin: "22 Avr", guests: 2, total: "1 200 MAD", status: "confirmé" },
-    { id: "#A002", client: "Jean-Paul L.",   item: "Circuit zellige avec maître artisan",  date: "12 Avr", checkin: "19 Avr", guests: 3, total: "2 100 MAD", status: "confirmé" },
-    { id: "#A003", client: "Yuki Tanaka",    item: "Randonnée guidée Toubkal",             date: "11 Avr", checkin: "03 Mai", guests: 2, total: "1 800 MAD", status: "en attente" },
-    { id: "#A004", client: "Maria García",   item: "Hammam & Soins argan premium",         date: "10 Avr", checkin: "16 Avr", guests: 1, total: "650 MAD",   status: "terminé" },
-    { id: "#A005", client: "Karim Benali",   item: "Balade médinale nocturne, Fès",        date: "09 Avr", checkin: "25 Avr", guests: 4, total: "1 400 MAD", status: "confirmé" },
-  ],
-  restaurants: [
-    { id: "#R001", client: "Sophie Martin",  item: "Al Fassia Aguedal — 2 couverts",     date: "14 Avr", checkin: "20 Avr 20:00", guests: 2, total: "900 MAD",  status: "confirmé" },
-    { id: "#R002", client: "Jean-Paul L.",   item: "Dar Roumana — Dîner découverte",     date: "13 Avr", checkin: "18 Avr 19:30", guests: 4, total: "3 200 MAD", status: "confirmé" },
-    { id: "#R003", client: "Yuki Tanaka",    item: "La Maison Bleue — Table d'hôtes",    date: "12 Avr", checkin: "02 Mai 12:00", guests: 2, total: "1 100 MAD", status: "en attente" },
-    { id: "#R004", client: "Lena Dubois",    item: "Le Tobsil — Menu dégustation",       date: "11 Avr", checkin: "15 Avr 20:00", guests: 2, total: "1 800 MAD", status: "annulé" },
-  ],
-  transport: [
-    { id: "#T001", client: "Sophie Martin",  item: "Transfer Marrakech Aéroport → Riad",    date: "12 Avr", checkin: "20 Avr 14:00", guests: 2, total: "350 MAD",  status: "confirmé" },
-    { id: "#T002", client: "Jean-Paul L.",   item: "Minivan privé Fès → Meknès (aller-retour)", date: "11 Avr", checkin: "19 Avr 09:00", guests: 4, total: "1 200 MAD", status: "confirmé" },
-    { id: "#T003", client: "Yuki Tanaka",    item: "4x4 désert — Merzouga 2 jours",       date: "10 Avr", checkin: "03 Mai 08:00", guests: 2, total: "2 800 MAD", status: "en attente" },
-    { id: "#T004", client: "Maria García",   item: "Grand Taxi — Aéroport Casablanca",    date: "09 Avr", checkin: "17 Avr 06:30", guests: 1, total: "480 MAD",  status: "terminé" },
-  ],
-};
-
-const TABS: { key: Tab; label: string; icon: React.ComponentType<{ size?: number; className?: string }> }[] = [
-  { key: "hebergements", label: "Hébergements", icon: Hotel },
-  { key: "activites",    label: "Activités",    icon: Activity },
-  { key: "restaurants",  label: "Restaurants",  icon: Utensils },
-  { key: "transport",    label: "Transport",    icon: Bus },
+const TYPES: { key: ReservationType | "all"; label: string; icon: typeof Hotel }[] = [
+  { key: "all", label: "Toutes", icon: LayoutList },
+  { key: "hebergement", label: "Hébergements", icon: Hotel },
+  { key: "activite", label: "Activités", icon: Activity },
+  { key: "restaurant", label: "Restaurants", icon: Utensils },
+  { key: "transport", label: "Transport", icon: Bus },
+  { key: "fan_pack", label: "Packs CDM", icon: Trophy },
+  { key: "itineraire", label: "Circuits", icon: Map },
 ];
+const STATUSES: ReservationStatus[] = ["en attente", "confirmé", "terminé", "annulé"];
+const PAYMENTS = ["payé", "en attente", "remboursé"] as const;
 
-const statusStyle: Record<string, { bg: string; color: string }> = {
-  "confirmé":   { bg: "#E6F3F0", color: "#1E6B5A" },
-  "en attente": { bg: "#FDF8EE", color: "#C49A3C" },
-  "annulé":     { bg: "#FEF1EF", color: "#9B2419" },
-  "terminé":    { bg: "#F4F4F2", color: "#8A7A6A" },
-};
+const urlParam = (k: string) => (typeof window !== "undefined" ? new URLSearchParams(window.location.search).get(k) ?? "" : "");
 
 export default function AdminReservations() {
-  const [tab, setTab]       = useState<Tab>("hebergements");
-  const [search, setSearch] = useState("");
-  const [menu, setMenu]     = useState<string | null>(null);
+  const { rows, loading, update, remove } = useAdminCollection<Reservation>("reservations", { order: "recent" });
+  const [type, setType] = useState<ReservationType | "all">("all");
+  const [status, setStatus] = useState<string>(() => urlParam("status") || "Tous les statuts");
+  const [when, setWhen] = useState("Toutes les dates");
+  const [q, setQ] = useState(() => urlParam("q"));
+  const [detail, setDetail] = useState<Reservation | null>(null);
+  const [draft, setDraft] = useState<Partial<Reservation>>({});
+  const [saving, setSaving] = useState(false);
+  const [toDelete, setToDelete] = useState<Reservation | null>(null);
 
-  const rows = BOOKINGS[tab].filter((b) => {
-    const q = search.toLowerCase();
-    return b.client.toLowerCase().includes(q) || b.item.toLowerCase().includes(q) || b.id.toLowerCase().includes(q);
-  });
+  const today = new Date().toISOString().slice(0, 10);
+  const filtered = useMemo(() => {
+    const nq = q.toLowerCase();
+    return rows.filter((r) =>
+      (type === "all" || r.type === type) &&
+      (status === "Tous les statuts" || r.status === status) &&
+      (when === "Toutes les dates" || (when === "À venir" ? r.startDate >= today : r.startDate < today)) &&
+      (!nq || `${r.ref} ${r.customerName} ${r.email} ${r.itemName} ${r.city ?? ""}`.toLowerCase().includes(nq)));
+  }, [rows, type, status, when, q, today]);
+  const pager = usePager(filtered, 15);
 
-  const allRows = Object.values(BOOKINGS).flat();
-  const totalConfirmed = allRows.filter((b) => b.status === "confirmé").length;
-  const totalPending   = allRows.filter((b) => b.status === "en attente").length;
-  const totalRevenue   = allRows
-    .filter((b) => b.status !== "annulé")
-    .reduce((sum, b) => sum + parseInt(b.total.replace(/\D/g, ""), 10), 0);
+  const active = rows.filter((r) => r.status !== "annulé");
+  const open = (r: Reservation) => { setDetail(r); setDraft({ status: r.status, paymentStatus: r.paymentStatus, startDate: r.startDate, endDate: r.endDate, guests: r.guests, notes: r.notes ?? "" }); };
+  const setStatusQuick = (r: Reservation, s: ReservationStatus) =>
+    update(r.id, { status: s, ...(s === "confirmé" ? { paymentStatus: "payé" } : s === "annulé" && r.paymentStatus === "payé" ? { paymentStatus: "remboursé" } : {}) } as Partial<Reservation>, `Réservation ${r.ref} : ${s}`);
 
   return (
     <div className="p-6 space-y-5">
+      <PageHeader title="Réservations" subtitle={`${fmtNum(rows.length)} réservations · ${rows.filter((r) => r.status === "en attente").length} en attente de confirmation`}>
+        <ExportButton collection="reservations" />
+      </PageHeader>
 
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-bold text-encre" style={{ fontFamily: "var(--font-display)" }}>Réservations</h1>
-          <p className="text-pierre text-sm mt-0.5">{allRows.length} réservations au total</p>
-        </div>
-        <button className="flex items-center gap-2 px-4 py-2 rounded-xl border border-pierre-200 text-pierre text-sm hover:bg-pierre-100 transition-colors">
-          <Filter size={14} /> Exporter CSV
-        </button>
-      </div>
+      {!loading && (
+        <StatGrid items={[
+          { label: "Réservations actives", value: fmtNum(active.length), color: "#9B2419" },
+          { label: "En attente", value: rows.filter((r) => r.status === "en attente").length, color: "#C49A3C" },
+          { label: "Arrivées à venir", value: rows.filter((r) => r.status === "confirmé" && r.startDate >= today).length, color: "#1E6B5A" },
+          { label: "Chiffre d'affaires", value: fmtMAD(active.reduce((s, r) => s + r.total, 0)), color: "#2563EB" },
+        ]} />
+      )}
 
-      {/* Stats */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        {[
-          { label: "Total",         value: allRows.length,   color: "#9B2419" },
-          { label: "Confirmées",    value: totalConfirmed,   color: "#1E6B5A" },
-          { label: "En attente",    value: totalPending,     color: "#C49A3C" },
-          { label: "Revenus (MAD)", value: `${(totalRevenue/1000).toFixed(0)}k`, color: "#2563EB" },
-        ].map(({ label, value, color }) => (
-          <div key={label} className="bg-white rounded-xl px-4 py-3 border border-pierre-200/60" style={{ boxShadow: "0 1px 4px rgba(25,18,8,.05)" }}>
-            <div className="text-2xl font-black" style={{ color }}>{value}</div>
-            <div className="text-pierre text-xs mt-0.5">{label}</div>
-          </div>
-        ))}
-      </div>
-
-      {/* Tabs */}
-      <div className="bg-white rounded-2xl border border-pierre-200/60 overflow-hidden" style={{ boxShadow: "0 2px 8px rgba(25,18,8,.06)" }}>
-        <div className="flex border-b border-pierre-100">
-          {TABS.map(({ key, label, icon: Icon }) => (
-            <button
-              key={key}
-              onClick={() => setTab(key)}
-              className={`flex items-center gap-2 flex-1 px-4 py-3.5 text-xs font-bold uppercase tracking-wide transition-colors ${
-                tab === key ? "text-rouge border-b-2 border-rouge -mb-px" : "text-pierre hover:text-encre"
-              }`}
-            >
-              <Icon size={13} />
-              <span className="hidden sm:inline">{label}</span>
-              <span className="ml-auto text-[10px] px-1.5 py-0.5 rounded-full font-medium" style={{ background: tab === key ? "#FEF1EF" : "#F4F4F2", color: tab === key ? "#9B2419" : "#897869" }}>
-                {BOOKINGS[key].length}
-              </span>
-            </button>
-          ))}
+      <div className={`${card} overflow-hidden`} style={cardShadow}>
+        <div className="flex border-b border-pierre-100 overflow-x-auto">
+          {TYPES.map(({ key, label, icon: Icon }) => {
+            const n = key === "all" ? rows.length : rows.filter((r) => r.type === key).length;
+            return (
+              <button key={key} onClick={() => { setType(key); pager.setPage(1); }}
+                className={`flex items-center gap-2 px-4 py-3.5 text-xs font-bold uppercase tracking-wide whitespace-nowrap transition-colors ${type === key ? "text-rouge border-b-2 border-rouge -mb-px" : "text-pierre hover:text-encre"}`}>
+                <Icon size={13} /> {label}
+                <span className="text-[10px] px-1.5 py-0.5 rounded-full font-medium" style={{ background: type === key ? "#FEF1EF" : "#F4F4F2", color: type === key ? "#9B2419" : "#897869" }}>{n}</span>
+              </button>
+            );
+          })}
         </div>
 
-        {/* Search */}
-        <div className="p-4 border-b border-pierre-100">
-          <div className="flex items-center gap-2 px-3 py-2 rounded-xl max-w-sm" style={{ background: "#F2F0EC", border: "1px solid #DDD0BC" }}>
-            <Search size={14} className="text-pierre flex-shrink-0" />
-            <input
-              type="text"
-              placeholder="Client, prestation, #ID..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="bg-transparent text-sm text-brun-700 outline-none placeholder-pierre w-full"
-            />
-          </div>
+        <div className="p-4 border-b border-pierre-100 flex flex-col sm:flex-row gap-3">
+          <SearchBox value={q} onChange={(v) => { setQ(v); pager.setPage(1); }} placeholder="Référence, client, email, prestation…" />
+          <Select label="Statut" value={status} onChange={(v) => { setStatus(v); pager.setPage(1); }} options={["Tous les statuts", ...STATUSES]} />
+          <Select label="Date" value={when} onChange={(v) => { setWhen(v); pager.setPage(1); }} options={["Toutes les dates", "À venir", "Passées"]} />
         </div>
 
-        {/* Table */}
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr style={{ borderBottom: "1px solid #E2D4C4", background: "#FAF8F4" }}>
-                <th className="px-4 py-3 text-left text-xs font-bold text-pierre uppercase tracking-wide">ID</th>
-                <th className="px-4 py-3 text-left text-xs font-bold text-pierre uppercase tracking-wide">Client</th>
-                <th className="px-4 py-3 text-left text-xs font-bold text-pierre uppercase tracking-wide hidden md:table-cell">Prestation</th>
-                <th className="px-4 py-3 text-left text-xs font-bold text-pierre uppercase tracking-wide hidden lg:table-cell">Date arrivée</th>
-                <th className="px-4 py-3 text-left text-xs font-bold text-pierre uppercase tracking-wide hidden lg:table-cell">Voyageurs</th>
-                <th className="px-4 py-3 text-left text-xs font-bold text-pierre uppercase tracking-wide">Total</th>
-                <th className="px-4 py-3 text-left text-xs font-bold text-pierre uppercase tracking-wide">Statut</th>
-                <th className="px-4 py-3" />
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-pierre-100">
-              {rows.map((b) => {
-                const st = statusStyle[b.status] || statusStyle["en attente"];
-                return (
-                  <tr key={b.id} className="hover:bg-pierre-50 transition-colors">
-                    <td className="px-4 py-3 text-xs font-bold text-pierre">{b.id}</td>
-                    <td className="px-4 py-3">
-                      <div
-                        className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold text-white inline-flex mr-2"
-                        style={{ background: "#9B2419" }}
-                      >
-                        {b.client.charAt(0)}
-                      </div>
-                      <span className="font-semibold text-encre">{b.client}</span>
-                    </td>
-                    <td className="px-4 py-3 hidden md:table-cell">
-                      <div className="text-sm text-encre max-w-[200px] truncate">{b.item}</div>
-                    </td>
-                    <td className="px-4 py-3 hidden lg:table-cell">
-                      <div className="flex items-center gap-1.5 text-pierre text-xs">
-                        <Clock size={10} />
-                        {b.checkin}
-                      </div>
-                    </td>
-                    <td className="px-4 py-3 hidden lg:table-cell text-encre font-semibold">{b.guests}</td>
-                    <td className="px-4 py-3 font-bold text-encre">{b.total}</td>
-                    <td className="px-4 py-3">
-                      <span className="text-xs font-bold px-2.5 py-1 rounded-full capitalize" style={{ background: st.bg, color: st.color }}>
-                        {b.status}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 text-right relative">
-                      <button onClick={() => setMenu(menu === b.id ? null : b.id)} className="p-1.5 rounded-lg text-pierre hover:text-encre hover:bg-pierre-100 transition-colors">
-                        <MoreVertical size={15} />
-                      </button>
-                      {menu === b.id && (
-                        <div className="absolute right-4 top-10 w-44 bg-white rounded-xl shadow-lg border border-pierre-200 py-1.5 z-10" onMouseLeave={() => setMenu(null)}>
-                          <button className="flex items-center gap-2 w-full px-4 py-2 text-sm text-brun-700 hover:bg-pierre-100 transition-colors"><Eye size={12} /> Voir détails</button>
-                          <button className="flex items-center gap-2 w-full px-4 py-2 text-sm text-brun-700 hover:bg-pierre-100 transition-colors"><Edit2 size={12} /> Modifier</button>
-                          {b.status === "en attente" && (
-                            <button className="flex items-center gap-2 w-full px-4 py-2 text-sm text-vert hover:bg-vert/8 transition-colors"><CheckCircle size={12} /> Confirmer</button>
-                          )}
-                          <div className="my-1 border-t border-pierre-100" />
-                          <button className="flex items-center gap-2 w-full px-4 py-2 text-sm text-rouge hover:bg-rouge/8 transition-colors"><XCircle size={12} /> Annuler</button>
-                        </div>
-                      )}
-                    </td>
+        {loading ? <Loading /> : filtered.length === 0 ? <Empty text="Aucune réservation ne correspond" /> : (
+          <>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr style={{ borderBottom: "1px solid #E2D4C4", background: "#FAF8F4" }}>
+                    {["Réf.", "Client", "Prestation", "Date", "Pers.", "Total", "Statut", ""].map((h, i) => (
+                      <th key={i} className={`px-4 py-3 text-left text-xs font-bold text-pierre uppercase tracking-wide ${i === 2 ? "hidden md:table-cell" : i === 3 || i === 4 ? "hidden lg:table-cell" : ""}`}>{h}</th>
+                    ))}
                   </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-
-        <div className="flex items-center justify-between px-5 py-3 border-t border-pierre-100">
-          <span className="text-xs text-pierre">{rows.length} réservations</span>
-          <div className="flex gap-1">
-            {["←", "1", "→"].map((p, i) => (
-              <button key={i} className={`w-7 h-7 rounded-lg text-xs font-medium ${p === "1" ? "bg-rouge text-white" : "text-pierre hover:bg-pierre-100"}`}>{p}</button>
-            ))}
-          </div>
-        </div>
+                </thead>
+                <tbody className="divide-y divide-pierre-100">
+                  {pager.slice.map((r) => (
+                    <tr key={r.id} className="hover:bg-[#FAF8F4] transition-colors">
+                      <td className="px-4 py-3 text-xs font-bold text-pierre whitespace-nowrap">{r.ref}</td>
+                      <td className="px-4 py-3">
+                        <div className="font-semibold text-encre">{r.customerName}</div>
+                        <div className="text-xs text-pierre">{r.email}</div>
+                      </td>
+                      <td className="px-4 py-3 hidden md:table-cell"><div className="text-sm text-encre max-w-[220px] truncate">{r.itemName}</div><div className="text-xs text-pierre">{r.city}</div></td>
+                      <td className="px-4 py-3 hidden lg:table-cell text-xs text-brun-700 whitespace-nowrap">{fmtDate(r.startDate)}{r.endDate && <> → {fmtDate(r.endDate)}</>}{r.time && <> · {r.time}</>}</td>
+                      <td className="px-4 py-3 hidden lg:table-cell font-semibold">{r.guests}</td>
+                      <td className="px-4 py-3 font-bold text-encre whitespace-nowrap">{fmtMAD(r.total)}</td>
+                      <td className="px-4 py-3"><Badge value={r.status} /></td>
+                      <td className="px-4 py-3">
+                        <div className="flex items-center justify-end gap-1">
+                          {r.status === "en attente" && <button onClick={() => setStatusQuick(r, "confirmé")} className="p-1.5 rounded-lg text-vert hover:bg-[#E6F3F0]" title="Confirmer"><CheckCircle size={14} /></button>}
+                          {r.status === "confirmé" && r.startDate < today && <button onClick={() => setStatusQuick(r, "terminé")} className="p-1.5 rounded-lg text-pierre hover:bg-pierre-100" title="Marquer terminé"><Flag size={14} /></button>}
+                          {(r.status === "en attente" || r.status === "confirmé") && <button onClick={() => setStatusQuick(r, "annulé")} className="p-1.5 rounded-lg text-rouge hover:bg-[#FEF1EF]" title="Annuler"><XCircle size={14} /></button>}
+                          <button onClick={() => open(r)} className="p-1.5 rounded-lg text-pierre hover:text-encre hover:bg-pierre-100" title="Détails"><Eye size={14} /></button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <Pager {...pager} unit="réservations" />
+          </>
+        )}
       </div>
+
+      <Modal open={!!detail} onClose={() => setDetail(null)} wide title={detail ? `Réservation ${detail.ref}` : ""}
+        footer={detail && <>
+          <Button variant="danger" onClick={() => { setToDelete(detail); setDetail(null); }}><Trash2 size={13} /> Supprimer</Button>
+          <span className="flex-1" />
+          <Button variant="outline" onClick={() => setDetail(null)}>Fermer</Button>
+          <Button variant="primary" loading={saving} onClick={async () => { setSaving(true); try { await update(detail.id, draft); setDetail(null); } finally { setSaving(false); } }}>Enregistrer</Button>
+        </>}>
+        {detail && (
+          <div className="space-y-5">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 text-sm">
+              <Info label="Client" value={detail.customerName} />
+              <Info label="Email" value={detail.email} />
+              <Info label="Téléphone" value={detail.phone || "—"} />
+              <Info label="Pays" value={detail.country || "—"} />
+              <Info label="Prestation" value={detail.itemName} />
+              <Info label="Ville" value={detail.city || "—"} />
+              <Info label="Prix unitaire" value={fmtMAD(detail.unitPrice)} />
+              <Info label="Total" value={fmtMAD(detail.total)} />
+              <Info label="Créée le" value={fmtDate(detail.createdAt, true)} />
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-4 border-t border-pierre-100">
+              <Field label="Statut"><select className={inputCls} value={draft.status} onChange={(e) => setDraft({ ...draft, status: e.target.value as ReservationStatus })}>{STATUSES.map((s) => <option key={s}>{s}</option>)}</select></Field>
+              <Field label="Paiement"><select className={inputCls} value={draft.paymentStatus} onChange={(e) => setDraft({ ...draft, paymentStatus: e.target.value as Reservation["paymentStatus"] })}>{PAYMENTS.map((s) => <option key={s}>{s}</option>)}</select></Field>
+              <Field label="Date d'arrivée / début"><input type="date" className={inputCls} value={draft.startDate ?? ""} onChange={(e) => setDraft({ ...draft, startDate: e.target.value })} /></Field>
+              {detail.endDate !== undefined && <Field label="Date de départ"><input type="date" className={inputCls} value={draft.endDate ?? ""} onChange={(e) => setDraft({ ...draft, endDate: e.target.value })} /></Field>}
+              <Field label="Voyageurs"><input type="number" min={1} className={inputCls} value={draft.guests ?? 1} onChange={(e) => setDraft({ ...draft, guests: Number(e.target.value) })} /></Field>
+              <Field label="Notes internes / demandes" span={2}><textarea className={`${inputCls} min-h-[70px]`} value={draft.notes ?? ""} onChange={(e) => setDraft({ ...draft, notes: e.target.value })} /></Field>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      <Confirm open={!!toDelete} onClose={() => setToDelete(null)} message={<>Supprimer la réservation <strong>{toDelete?.ref}</strong> ? Préférez l&apos;annulation pour conserver l&apos;historique.</>}
+        onConfirm={async () => { if (toDelete) await remove(toDelete.id, "Réservation supprimée"); }} />
     </div>
   );
+}
+
+function Info({ label, value }: { label: string; value: string }) {
+  return <div><div className="text-[11px] font-bold uppercase tracking-wide text-pierre">{label}</div><div className="text-encre font-medium break-words">{value}</div></div>;
 }

@@ -1,5 +1,6 @@
 "use client";
 import { useState, useRef, useEffect } from "react";
+import Link from "next/link";
 import { X, Send, Bot, Sparkles, MapPin, Calendar, Hotel } from "lucide-react";
 
 const quickActions = [
@@ -9,36 +10,18 @@ const quickActions = [
   { icon: Sparkles, label: "Découvrir l'artisanat", value: "Quels sont les produits artisanaux à rapporter du Maroc ?" },
 ];
 
-const botResponses: Record<string, string> = {
-  default: "Merhba! 🌟 Je suis votre assistant TANGOUIRA, votre guide digital au Maroc. Je peux vous aider à planifier votre itinéraire, trouver des hébergements, découvrir les sites culturels et les meilleurs produits artisanaux. Comment puis-je vous aider ?",
-  destinations: "🏙️ Les destinations incontournables du Maroc sont :\n\n• **Fès** — Capitale spirituelle, médina UNESCO\n• **Marrakech** — La Ville Rouge, Jemaa el-Fna\n• **Chefchaouen** — La ville bleue du Rif\n• **Merzouga** — Les dunes du Sahara\n• **Essaouira** — La cité des Alizés\n\nVoulez-vous une visite virtuelle 360° de l'une d'elles ?",
-  itineraire: "✨ Pour créer votre itinéraire personnalisé, j'ai besoin de quelques informations :\n\n1. 📅 Quelle est la durée de votre séjour ?\n2. 💰 Quel est votre budget ? (Économique / Moyen / Premium)\n3. 🎯 Quels sont vos centres d'intérêt ?\n4. ✈️ Par quelle ville arrivez-vous ?\n\nNotre IA génèrera un itinéraire sur mesure en quelques secondes !",
-  riad: "🏨 Voici les meilleurs riads selon votre budget :\n\n⭐⭐⭐ **Économique** (300-600 MAD/nuit)\n• Riad Al Bartal — Fès\n• Riad Dar Najat — Marrakech\n\n⭐⭐⭐⭐ **Premium** (800-2000 MAD/nuit)\n• Riad Fès Palais Médiéval — Fès\n• Riad Kniza — Marrakech\n\n⭐⭐⭐⭐⭐ **Luxe** (2000+ MAD/nuit)\n• La Mamounia — Marrakech\n• Palais Faraj — Fès",
-  artisanat: "🎨 Les produits artisanaux incontournables du Maroc :\n\n• **Zellige** — Carreaux de faïence géométriques (Fès)\n• **Cuir naturel** — Maroquinerie des tanneries (Fès)\n• **Tapis berbères** — Motifs amazighs (Marrakech, Atlas)\n• **Huile d'argan** — Cosmétique & culinaire (Sud-Ouest)\n• **Poterie** — Bols, tajines, lampes (Safi, Fès)\n• **Bijoux berbères** — Argent et pierres (Anti-Atlas)\n\nTous disponibles sur notre marketplace ! Voulez-vous y jeter un œil ?",
-};
+const WELCOME = "Merhba ! 🌟 Je suis l'assistant TANGOUIRA. Je connais tout le catalogue : destinations, riads, activités, restaurants, artisanat et packs Coupe du Monde 2030. Je peux aussi retrouver une réservation à partir de sa référence. Comment puis-je vous aider ?";
 
 interface Message {
   id: number;
   role: "bot" | "user";
   content: string;
   time: string;
+  links?: { label: string; href: string }[];
 }
 
 function getTime() {
   return new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
-}
-
-function getBotResponse(msg: string): string {
-  const lower = msg.toLowerCase();
-  if (lower.includes("destination") || lower.includes("populaire") || lower.includes("visiter"))
-    return botResponses.destinations;
-  if (lower.includes("itinéraire") || lower.includes("planif") || lower.includes("voyage"))
-    return botResponses.itineraire;
-  if (lower.includes("riad") || lower.includes("hôtel") || lower.includes("hébergement") || lower.includes("loger"))
-    return botResponses.riad;
-  if (lower.includes("artisanat") || lower.includes("rapporter") || lower.includes("souvenir") || lower.includes("acheter"))
-    return botResponses.artisanat;
-  return "Je suis là pour vous aider à planifier votre voyage au Maroc ! 🇲🇦 Posez-moi vos questions sur les destinations, les hébergements, les activités, ou utilisez nos boutons rapides ci-dessous.";
 }
 
 export default function ChatbotWidget() {
@@ -47,7 +30,7 @@ export default function ChatbotWidget() {
     {
       id: 1,
       role: "bot",
-      content: botResponses.default,
+      content: WELCOME,
       time: getTime(),
     },
   ]);
@@ -68,15 +51,19 @@ export default function ChatbotWidget() {
     setMessages((prev) => [...prev, userMsg]);
     setTyping(true);
 
-    setTimeout(() => {
-      const resp = getBotResponse(msg);
-      setMessages((prev) => [
-        ...prev,
-        { id: Date.now() + 1, role: "bot", content: resp, time: getTime() },
-      ]);
-      setTyping(false);
-    }, 1000 + Math.random() * 800);
+    const history = [...messages, userMsg].filter((m) => m.id !== 1).map((m) => ({ role: m.role === "bot" ? "assistant" : "user", content: m.content }));
+    fetch("/api/assistant", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ messages: history }) })
+      .then((r) => r.json())
+      .then((d: { reply?: string; links?: { label: string; href: string }[]; error?: string }) => {
+        setMessages((prev) => [...prev, { id: Date.now() + 1, role: "bot", content: d.reply ?? d.error ?? "Désolé, je n'ai pas compris.", links: d.links, time: getTime() }]);
+      })
+      .catch(() => setMessages((prev) => [...prev, { id: Date.now() + 1, role: "bot", content: "Connexion impossible pour le moment, réessayez dans un instant.", time: getTime() }]))
+      .finally(() => setTyping(false));
   }
+
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("chat") === "1") setOpen(true);
+  }, []);
 
   return (
     <>
@@ -146,10 +133,19 @@ export default function ChatbotWidget() {
                 >
                   {msg.content.split("\n").map((line, i) => (
                     <span key={i}>
-                      {line.replace(/\*\*(.*?)\*\*/g, "$1")}
+                      {line.split(/(\*\*[^*]+\*\*)/g).map((seg, k) => seg.startsWith("**") ? <strong key={k}>{seg.slice(2, -2)}</strong> : seg)}
                       {i < msg.content.split("\n").length - 1 && <br />}
                     </span>
                   ))}
+                  {msg.links && msg.links.length > 0 && (
+                    <div className="mt-2 flex flex-col gap-1">
+                      {msg.links.map((l) => (
+                        <Link key={l.href + l.label} href={l.href} onClick={() => setOpen(false)} className="text-xs font-semibold underline underline-offset-2" style={{ color: "#9B2419" }}>
+                          → {l.label}
+                        </Link>
+                      ))}
+                    </div>
+                  )}
                   <div className="text-[10px] mt-1" style={{ color: msg.role === "bot" ? "rgba(28,5,5,.4)" : "rgba(201,162,39,.5)" }}>
                     {msg.time}
                   </div>

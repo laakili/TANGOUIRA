@@ -1,220 +1,74 @@
 "use client";
-import { useState } from "react";
-import { destinations } from "@/lib/data";
-import { Search, Plus, Star, Eye, Edit2, Trash2, Globe, MapPin, MoreVertical } from "lucide-react";
+import CrudPage, { Thumb } from "@/components/admin/CrudPage";
+import { Badge } from "@/components/admin/ui";
+import { fmtCompact } from "@/lib/client/api";
+import { Star, Globe } from "lucide-react";
+import type { Destination } from "@/lib/types";
 
-const REGIONS = ["Toutes", "Fès-Meknès", "Marrakech-Safi", "Tanger-Tétouan", "Drâa-Tafilalet", "Souss-Massa"];
-const STATUS  = ["Tous", "Publié", "Brouillon", "En révision"];
+type Row = Destination & { status?: string; [k: string]: unknown };
+
+const REGIONS = ["Fès-Meknès", "Marrakech-Safi", "Tanger-Tétouan-Al Hoceïma", "Drâa-Tafilalet", "Souss-Massa", "Rabat-Salé-Kénitra", "Casablanca-Settat", "Oriental", "Béni Mellal-Khénifra", "Guelmim-Oued Noun", "Laâyoune-Sakia El Hamra", "Dakhla-Oued Ed-Dahab"];
 
 export default function AdminDestinations() {
-  const [search, setSearch]   = useState("");
-  const [region, setRegion]   = useState("Toutes");
-  const [status, setStatus]   = useState("Tous");
-  const [menu, setMenu]       = useState<string | null>(null);
-  const [showModal, setShowModal] = useState(false);
-
-  const filtered = destinations.filter((d) => {
-    const q = search.toLowerCase();
-    return (
-      (region === "Toutes" || d.region === region) &&
-      d.name.toLowerCase().includes(q)
-    );
-  });
-
   return (
-    <div className="p-6 space-y-5">
-
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-bold text-encre" style={{ fontFamily: "var(--font-display)" }}>Destinations</h1>
-          <p className="text-pierre text-sm mt-0.5">{destinations.length} destinations sur la plateforme</p>
-        </div>
-        <button onClick={() => setShowModal(true)} className="btn btn-rouge text-xs py-2 px-4">
-          <Plus size={13} /> Ajouter une destination
-        </button>
-      </div>
-
-      {/* Stats */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        {[
-          { label: "Total",    value: destinations.length,                          color: "#9B2419" },
-          { label: "Publiées", value: destinations.length,                          color: "#1E6B5A" },
-          { label: "UNESCO",   value: destinations.filter(d => d.unesco).length,    color: "#C49A3C" },
-          { label: "Vues (mois)", value: "184k",                                    color: "#2563EB" },
-        ].map(({ label, value, color }) => (
-          <div key={label} className="bg-white rounded-xl px-4 py-3 border border-pierre-200/60" style={{ boxShadow: "0 1px 4px rgba(25,18,8,.05)" }}>
-            <div className="text-2xl font-black" style={{ color }}>{value}</div>
-            <div className="text-pierre text-xs mt-0.5">{label}</div>
-          </div>
-        ))}
-      </div>
-
-      {/* Filters */}
-      <div className="bg-white rounded-2xl border border-pierre-200/60 p-4" style={{ boxShadow: "0 2px 8px rgba(25,18,8,.06)" }}>
-        <div className="flex flex-col sm:flex-row gap-3">
-          <div className="flex items-center gap-2 flex-1 px-3 py-2 rounded-xl" style={{ background: "#F2F0EC", border: "1px solid #DDD0BC" }}>
-            <Search size={14} className="text-pierre flex-shrink-0" />
-            <input
-              type="text"
-              placeholder="Nom de destination..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="bg-transparent text-sm text-brun-700 outline-none placeholder-pierre w-full"
-            />
-          </div>
-          <select value={region} onChange={(e) => setRegion(e.target.value)} className="px-3 py-2 rounded-xl text-sm text-brun-700 outline-none border border-pierre-200 bg-white">
-            {REGIONS.map((r) => <option key={r}>{r}</option>)}
-          </select>
-          <select value={status} onChange={(e) => setStatus(e.target.value)} className="px-3 py-2 rounded-xl text-sm text-brun-700 outline-none border border-pierre-200 bg-white">
-            {STATUS.map((s) => <option key={s}>{s}</option>)}
-          </select>
-        </div>
-      </div>
-
-      {/* Table */}
-      <div className="bg-white rounded-2xl border border-pierre-200/60 overflow-hidden" style={{ boxShadow: "0 2px 8px rgba(25,18,8,.06)" }}>
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr style={{ borderBottom: "1px solid #E2D4C4", background: "#FAF8F4" }}>
-                <th className="px-4 py-3 text-left text-xs font-bold text-pierre uppercase tracking-wide">Destination</th>
-                <th className="px-4 py-3 text-left text-xs font-bold text-pierre uppercase tracking-wide hidden md:table-cell">Région</th>
-                <th className="px-4 py-3 text-left text-xs font-bold text-pierre uppercase tracking-wide hidden sm:table-cell">Catégories</th>
-                <th className="px-4 py-3 text-left text-xs font-bold text-pierre uppercase tracking-wide">Note</th>
-                <th className="px-4 py-3 text-left text-xs font-bold text-pierre uppercase tracking-wide hidden lg:table-cell">Vues</th>
-                <th className="px-4 py-3 text-left text-xs font-bold text-pierre uppercase tracking-wide">Statut</th>
-                <th className="px-4 py-3" />
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-pierre-100">
-              {filtered.map((d) => (
-                <tr key={d.id} className="hover:bg-pierre-50 transition-colors">
-                  <td className="px-4 py-3">
-                    <div className="flex items-center gap-3">
-                      <img
-                        src={d.image} alt={d.name}
-                        className="w-12 h-10 object-cover rounded-lg flex-shrink-0"
-                      />
-                      <div>
-                        <div className="font-semibold text-encre">{d.name}</div>
-                        <div className="text-xs text-pierre">{d.nameAr}</div>
-                        {d.unesco && (
-                          <span className="badge-or text-[9px] mt-0.5">🏛 UNESCO</span>
-                        )}
-                      </div>
-                    </div>
-                  </td>
-                  <td className="px-4 py-3 text-pierre text-xs hidden md:table-cell">
-                    <div className="flex items-center gap-1.5">
-                      <MapPin size={11} className="text-rouge" />
-                      {d.region}
-                    </div>
-                  </td>
-                  <td className="px-4 py-3 hidden sm:table-cell">
-                    <div className="flex gap-1 flex-wrap max-w-[140px]">
-                      {d.category.slice(0, 2).map((c) => (
-                        <span key={c} className="text-[10px] px-2 py-0.5 rounded-full bg-pierre-100 text-pierre font-medium">{c}</span>
-                      ))}
-                    </div>
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="flex items-center gap-1">
-                      <Star size={12} className="text-or fill-current" />
-                      <span className="font-semibold text-encre text-sm">{d.rating}</span>
-                      <span className="text-pierre text-xs">({d.reviewCount})</span>
-                    </div>
-                  </td>
-                  <td className="px-4 py-3 text-encre font-semibold hidden lg:table-cell">
-                    <div className="flex items-center gap-1.5">
-                      <Eye size={12} className="text-pierre" />
-                      {(d.viewCount / 1000).toFixed(1)}k
-                    </div>
-                  </td>
-                  <td className="px-4 py-3">
-                    <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-vert-light text-vert" style={{ background: "#E6F3F0", color: "#1E6B5A" }}>
-                      Publié
-                    </span>
-                  </td>
-                  <td className="px-4 py-3 text-right relative">
-                    <button onClick={() => setMenu(menu === d.id ? null : d.id)} className="p-1.5 rounded-lg text-pierre hover:text-encre hover:bg-pierre-100 transition-colors">
-                      <MoreVertical size={15} />
-                    </button>
-                    {menu === d.id && (
-                      <div
-                        className="absolute right-4 top-10 w-40 bg-white rounded-xl shadow-lg border border-pierre-200 py-1.5 z-10"
-                        onMouseLeave={() => setMenu(null)}
-                      >
-                        <button className="flex items-center gap-2 w-full px-4 py-2 text-sm text-brun-700 hover:bg-pierre-100 transition-colors"><Edit2 size={12} /> Modifier</button>
-                        <button className="flex items-center gap-2 w-full px-4 py-2 text-sm text-brun-700 hover:bg-pierre-100 transition-colors"><Globe size={12} /> Voir sur le site</button>
-                        <div className="my-1 border-t border-pierre-100" />
-                        <button className="flex items-center gap-2 w-full px-4 py-2 text-sm text-rouge hover:bg-rouge/8 transition-colors"><Trash2 size={12} /> Supprimer</button>
-                      </div>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <div className="flex items-center justify-between px-5 py-3 border-t border-pierre-100">
-          <span className="text-xs text-pierre">{filtered.length} résultats</span>
-          <div className="flex gap-1">
-            {["←", "1", "→"].map((p, i) => (
-              <button key={i} className={`w-7 h-7 rounded-lg text-xs font-medium ${p === "1" ? "bg-rouge text-white" : "text-pierre hover:bg-pierre-100"}`}>{p}</button>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      {/* Add Destination Modal */}
-      {showModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-encre/50 backdrop-blur-sm" onClick={() => setShowModal(false)} />
-          <div className="relative bg-white rounded-2xl p-6 w-full max-w-lg shadow-xl">
-            <h2 className="text-lg font-bold text-encre mb-5" style={{ fontFamily: "var(--font-display)" }}>
-              Nouvelle destination
-            </h2>
-            <div className="space-y-4">
-              {[
-                { label: "Nom (FR)", placeholder: "Ex: Aïn Diab" },
-                { label: "Nom arabe", placeholder: "عين الذئاب" },
-                { label: "Région", placeholder: "Casablanca-Settat" },
-                { label: "Description", placeholder: "Décrivez la destination..." },
-              ].map(({ label, placeholder }) => (
-                <div key={label}>
-                  <label className="block text-xs font-semibold text-encre mb-1.5 uppercase tracking-wide">{label}</label>
-                  {label === "Description" ? (
-                    <textarea
-                      placeholder={placeholder}
-                      rows={3}
-                      className="w-full px-3 py-2.5 rounded-xl text-sm text-brun-700 outline-none resize-none border border-pierre-200 focus:border-rouge/40 transition-colors"
-                    />
-                  ) : (
-                    <input
-                      type="text"
-                      placeholder={placeholder}
-                      className="w-full px-3 py-2.5 rounded-xl text-sm text-brun-700 outline-none border border-pierre-200 focus:border-rouge/40 transition-colors"
-                    />
-                  )}
-                </div>
-              ))}
-              <div className="flex items-center gap-2">
-                <input type="checkbox" className="accent-rouge" />
-                <label className="text-sm text-brun-700">Site UNESCO classé</label>
-              </div>
-            </div>
-            <div className="flex gap-3 mt-6">
-              <button onClick={() => setShowModal(false)} className="flex-1 py-2.5 rounded-xl border border-pierre-200 text-pierre text-sm font-medium hover:bg-pierre-100 transition-colors">
-                Annuler
-              </button>
-              <button className="flex-1 btn btn-rouge py-2.5">
-                Créer la destination
-              </button>
+    <CrudPage<Row>
+      collection="destinations"
+      title="Destinations"
+      singular="Destination"
+      subtitle={(rows) => `${rows.length} destinations · ${rows.filter((r) => r.unesco).length} sites UNESCO`}
+      sortable
+      search={(r) => `${r.name} ${r.region} ${r.tagline}`}
+      filters={[
+        { label: "Région", all: "Toutes les régions", options: REGIONS, get: (r) => r.region },
+        { label: "Statut", all: "Tous les statuts", options: ["publié", "brouillon", "en révision"], get: (r) => r.status ?? "publié" },
+      ]}
+      stats={(rows) => [
+        { label: "Total", value: rows.length, color: "#9B2419" },
+        { label: "Publiées", value: rows.filter((r) => (r.status ?? "publié") === "publié").length, color: "#1E6B5A" },
+        { label: "UNESCO", value: rows.filter((r) => r.unesco).length, color: "#C49A3C" },
+        { label: "Vues cumulées", value: fmtCompact(rows.reduce((s, r) => s + (r.viewCount ?? 0), 0)), color: "#2563EB" },
+      ]}
+      publicHref={(r) => `/explorer/destinations/${r.slug}`}
+      columns={[
+        { label: "Destination", render: (r) => (
+          <div className="flex items-center gap-3">
+            <Thumb src={r.image} alt={r.name} />
+            <div className="min-w-0">
+              <div className="font-semibold text-encre flex items-center gap-1.5">{r.name}{r.unesco && <Globe size={11} className="text-or" aria-label="UNESCO" />}</div>
+              <div className="text-xs text-pierre truncate max-w-[220px]">{r.tagline}</div>
             </div>
           </div>
-        </div>
-      )}
-    </div>
+        ) },
+        { label: "Région", hide: "md", render: (r) => <span className="text-xs text-brun-700">{r.region}</span> },
+        { label: "Note", hide: "lg", render: (r) => <span className="flex items-center gap-1 text-xs font-semibold"><Star size={11} className="fill-or text-or" />{r.rating} <span className="text-pierre font-normal">({r.reviewCount})</span></span> },
+        { label: "Vues", hide: "lg", render: (r) => <span className="text-xs">{fmtCompact(r.viewCount ?? 0)}</span> },
+        { label: "Statut", render: (r) => <Badge value={r.status ?? "publié"} /> },
+      ]}
+      defaults={{ status: "brouillon", unesco: false, rating: 0, reviewCount: 0, viewCount: 0, favoriteCount: 0, images: [], highlights: [], category: [], coordinates: { lat: 31.79, lng: -7.09 }, practicalInfo: { entryFee: "", hours: "", bestTime: "", transport: "" }, weather: { temp: 22, condition: "Ensoleillé" } } as Partial<Row>}
+      fields={[
+        { name: "name", label: "Nom", required: true },
+        { name: "nameAr", label: "Nom en arabe" },
+        { name: "slug", label: "Slug (URL)", help: "Généré automatiquement si vide" },
+        { name: "region", label: "Région", type: "select", options: REGIONS, required: true },
+        { name: "tagline", label: "Accroche", span: 2, required: true },
+        { name: "description", label: "Description", type: "textarea", required: true },
+        { name: "image", label: "Image principale", type: "image", required: true },
+        { name: "images", label: "Galerie", type: "images" },
+        { name: "highlights", label: "Incontournables", type: "tags", span: 2 },
+        { name: "category", label: "Catégories", type: "tags", placeholder: "culture, désert, balnéaire…" },
+        { name: "bestSeason", label: "Meilleure saison" },
+        { name: "coordinates.lat", label: "Latitude", type: "number", min: 20, max: 36 },
+        { name: "coordinates.lng", label: "Longitude", type: "number", min: -18, max: 0 },
+        { name: "practicalInfo.entryFee", label: "Tarif d'entrée" },
+        { name: "practicalInfo.hours", label: "Horaires" },
+        { name: "practicalInfo.bestTime", label: "Meilleur moment" },
+        { name: "practicalInfo.transport", label: "Transport" },
+        { name: "weather.temp", label: "Température moyenne (°C)", type: "number" },
+        { name: "weather.condition", label: "Climat" },
+        { name: "rating", label: "Note moyenne", type: "number", min: 0, max: 5, step: 0.1 },
+        { name: "unesco", label: "Patrimoine UNESCO", type: "checkbox" },
+        { name: "status", label: "Statut", type: "select", options: ["publié", "brouillon", "en révision"], required: true },
+      ]}
+    />
   );
 }

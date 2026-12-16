@@ -3,30 +3,37 @@ import "./globals.css";
 import Navbar from "@/components/layout/Navbar";
 import Footer from "@/components/layout/Footer";
 import ChatbotWidget from "@/components/layout/ChatbotWidget";
+import PageTransition from "@/components/layout/PageTransition";
+import Toaster from "@/components/ui/Toaster";
+import CartDrawer from "@/components/layout/CartDrawer";
+import AnnouncementBar from "@/components/layout/AnnouncementBar";
+import Tracker from "@/components/layout/Tracker";
+import { getSettings } from "@/lib/server/repo";
+import { SITE_URL } from "@/lib/site";
 
-export const metadata: Metadata = {
-  title: {
-    default: "TANGOUIRA — Explorez le Maroc Autrement",
-    template: "%s | TANGOUIRA",
-  },
-  description:
-    "Plateforme digitale marocaine tout-en-un : visites virtuelles 360°, itinéraires IA, réservations, marketplace artisanale. Explorez le Maroc authentique avec TANGOUIRA.",
-  keywords: ["Maroc", "tourisme", "360°", "virtuel", "artisanat", "itinéraire", "Fès", "Marrakech"],
-  authors: [{ name: "Malika Tamdy & Safae Laakili" }],
-  openGraph: {
-    title: "TANGOUIRA — Explorez le Maroc Autrement",
-    description: "Visites virtuelles 360°, IA, marketplace artisanale — le Maroc comme jamais.",
-    locale: "fr_FR",
-    type: "website",
-    siteName: "TANGOUIRA",
-  },
-};
+// Toutes les pages lisent la base de données : rendu à chaque requête.
+export const dynamic = "force-dynamic";
+
+export async function generateMetadata(): Promise<Metadata> {
+  const s = getSettings();
+  const title = s.seoTitle || "TANGOUIRA — Explorez le Maroc Autrement";
+  const description = s.seoDescription || "Visites virtuelles 360°, itinéraires IA, réservations, marketplace artisanale.";
+  return {
+    metadataBase: new URL(SITE_URL),
+    title: { default: title, template: `%s | ${s.siteName}` },
+    description,
+    keywords: s.seoKeywords,
+    authors: [{ name: "Malika Tamdy & Safae Laakili" }],
+    openGraph: { title, description, locale: "fr_FR", type: "website", siteName: s.siteName },
+  };
+}
 
 export default function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const settings = getSettings();
   return (
     <html lang="fr" className="h-full antialiased">
       <head>
@@ -39,9 +46,15 @@ export default function RootLayout({
       </head>
       <body className="min-h-full flex flex-col">
         <Navbar />
-        <main className="flex-1">{children}</main>
-        <Footer />
+        <main className="flex-1">
+          <PageTransition>{children}</PageTransition>
+        </main>
+        <Footer info={{ address: settings.address, email: settings.contactEmail, phone: settings.phone, socials: settings.socials }} />
         <ChatbotWidget />
+        <CartDrawer />
+        <Tracker />
+        {settings.announcement && <AnnouncementBar text={settings.announcement} />}
+        <Toaster />
       </body>
     </html>
   );
